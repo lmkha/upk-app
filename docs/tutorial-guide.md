@@ -1,0 +1,172 @@
+# Interactive Tutorial (Spotlight Overlay) Guide
+
+Concise developer reference for building interactive, step-by-step spotlight tutorials in the UPK app.
+
+---
+
+## 1. Architecture Overview
+
+The tutorial system is split into three reusable layers following `ui -> domain <- data`:
+
+```mermaid
+flowchart LR
+    FeatureUi[":feature:&lt;name&gt;:ui<br/>XxxContent + XxxTutorialScreen"] --> CoreUi[":core:ui<br/>Tutorial UI Kit"]
+    FeatureUi --> TutDomain[":feature:tutorial:domain<br/>TutorialFlow + UseCases"]
+    TutData[":feature:tutorial:data<br/>Proto DataStore + Hilt @Binds"] --> TutDomain
+```
+
+| Module | Package | Responsibility |
+| --- | --- | --- |
+| `:core:ui` | `com.example.upk.core.ui.tutorial` | Reusable overlay UI kit (target tracking, spotlight scrim, touch blocker, tooltip, tap hint) |
+| `:feature:tutorial:domain` | `com.example.upk.tutorial.domain` | `TutorialFlow`, `TutorialRepository`, and use cases (`ObserveTutorialCompletedUseCase`, `CompleteTutorialUseCase`, `ResetTutorialsUseCase`) |
+| `:feature:tutorial:data` | `com.example.upk.tutorial.data` | Proto DataStore (`tutorial_preferences.pb`) storing `map<string, int32> completed_versions`, Hilt bindings |
+
+### Core Pattern: Isolated Sandbox Screen
+
+Do **not** mix `if (isTutorial)` flags into production ViewModels. Instead:
+
+1. Split the feature screen into a stateful `XxxScreen(viewModel)` and a stateless `XxxContent(uiState, onIntent)`.
+2. Attach `Modifier.tutorialTarget(...)` inside `XxxContent`. When rendered normally (outside a tutorial), the modifier is a no-op.
+3. Build an isolated `XxxTutorialScreen` + `XxxTutorialViewModel` in the same feature `ui` module. It reuses `XxxContent` with sample state, drives the tutorial steps, and marks completion via `CompleteTutorialUseCase`.
+
+---
+
+## 2. How `:core:ui` Tutorial Kit Works
+
+```text
+XxxTutorialScreen
+ └── CompositionLocalProvider(LocalTutorialOverlayState provides overlayState)
+      └── Box
+           ├── XxxContent(...)                  // registers target bounds via Modifier.tutorialTarget(key)
+           └── TutorialOverlay(...)             // reads overlayState.boundsFor(activeKey)
+                ├── SpotlightScrim              // darkens screen & cuts out animated spotlight hole
+                ├── TutorialTouchBlocker        // blocks touches outside the cutout (4-rect Layout)
+                ├── TapHintIndicator            // pulsing ripple centered on the target
+                └── TutorialTooltipCard         // M3 card auto-positioned above or below target
+```
+
+### Public API Files (`com.example.upk.core.ui.tutorial`)
+
+| File | Role |
+| --- | --- |
+| `TutorialTargetKey.kt` | Marker interface implemented by each feature's target enum |
+| `TutorialOverlayState.kt` | Holds `targets: Map<TutorialTargetKey, Rect>`, `rememberTutorialOverlayState()`, `LocalTutorialOverlayState` |
+| `TutorialTargetModifier.kt` | `Modifier.tutorialTarget(targetKey, enabled)` — reports `boundsInWindow()` and cleans up on dispose |
+| `TutorialOverlay.kt` | Orchestrates scrim, touch blocker, tap hint, tooltip auto-placement, step animations, and `BackHandler` |
+| `TutorialTooltipContent.kt` | UI model for a step (`title`, `description`, `nextLabel`, `touchMode`, `cutoutShape`) |
+| `SpotlightShape.kt` | `SpotlightShape.RoundedRect(cornerRadius)` or `SpotlightShape.Circle` |
+| `TutorialTouchMode.kt` | `PASS_THROUGH_TARGET` (user can tap the highlighted control) or `INTERCEPT_ALL` (tooltip-only step) |
+| `SpotlightScrim.kt` | `Canvas` using `CompositingStrategy.Offscreen` + `BlendMode.Clear` |
+| `TutorialTouchBlocker.kt` | Custom 4-rect `Layout` (Top/Bottom/Left/Right) around `targetRect` so real touches pass through the hole |
+| `TapHintIndicator.kt` | Pulsing ripple at the spotlight center (no touch interception) |
+| `TutorialTooltipCard.kt` | Material 3 tooltip card with title, description, close button, and action button |
+
+---
+
+## 3. Persistence & Versioning (`:feature:tutorial:{domain,data}`)
+
+Each flow is declared in `TutorialFlow`:
+
+```kotlin
+enum class TutorialFlow(val key: String, val version: Int) {
+    PLAYER_SANDBOX(key = "player_sandbox", version = 1),
+    SOUND_EFFECTS(key = "sound_effects", version = 1),
+}
+```
+
+- `ObserveTutorialCompletedUseCase(flow)` emits `true` when `storedVersion >= flow.version`.
+- `CompleteTutorialUseCase(flow)` saves `flow.version` for `flow.key` in Proto DataStore.
+- `ResetTutorialsUseCase()` clears all stored progress (useful for a debug/settings reset option).
+- **Re-showing after a major redesign:** bump `version` in `TutorialFlow` (e.g., `1 -> 2`). Existing users automatically see the updated tutorial once.
+
+---
+
+## 4. Adding a Tutorial to a Feature (5 Steps)
+
+### Step 1: Register the flow
+Add an entry to `TutorialFlow` in `:feature:tutorial:domain`.
+
+### Step 2: Define target keys in `:feature:<name>:ui`
+Each screen defines its own target enum implementing `TutorialTargetKey`:
+
+```kotlin
+enum class PlayerTutorialTarget : TutorialTargetKey {
+    PLAY_BUTTON,
+    EFFECTS_BUTTON,
+}
+```
+
+### Step 3: Tag components in stateless `XxxContent`
+Attach `Modifier.tutorialTarget(...)` **after** outer `.padding(...)` so the spotlight measures the control itself, not its surrounding margin:
+
+```kotlin
+IconButton(
+    onClick = { onIntent(PlayerIntent.PlayClicked) },
+    modifier = Modifier
+        .padding(16.dp)
+        .tutorialTarget(PlayerTutorialTarget.PLAY_BUTTON),
+) { /* ... */ }
+```
+
+### Step 4: Create `XxxTutorialViewModel` and `XxxTutorialScreen`
+- `XxxTutorialViewModel` manages the current step enum, sample `XxxUiState`, `onIntent(...)`, and calls `completeTutorialUseCase(TutorialFlow.XXX)` on finish or skip.
+- `XxxTutorialScreen` maps each step to `TutorialTooltipContent` **in the UI layer** (so it can use `stringResource(...)` and `SpotlightShape` without leaking UI types into the ViewModel):
+
+```kotlin
+@Composable
+fun PlayerTutorialScreen(
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: PlayerTutorialViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val overlayState = rememberTutorialOverlayState()
+
+    LaunchedEffect(uiState.isFinished) {
+        if (uiState.isFinished) onFinished()
+    }
+
+    val step = uiState.currentStep
+    CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
+        Box(modifier = modifier.fillMaxSize()) {
+            PlayerContent(
+                uiState = uiState.sampleState,
+                onIntent = { viewModel.onIntent(PlayerTutorialIntent.PlayerAction(it)) },
+            )
+            TutorialOverlay(
+                stepKey = step,
+                targetBoundsInWindow = step?.let { overlayState.boundsFor(it.target) },
+                content = step?.toTooltipContent(),
+                onNextClick = { viewModel.onIntent(PlayerTutorialIntent.NextClicked) },
+                onDismissClick = { viewModel.onIntent(PlayerTutorialIntent.SkipClicked) },
+            )
+        }
+    }
+}
+```
+
+### Step 5: Wire navigation in `:app`
+1. Add a `@Serializable` route in `Destination.kt` (and analytics screen name in `NavigationAnalytics.kt`).
+2. Add the `composable<Destination.XxxTutorial>` entry in `App.kt`.
+3. Observe `ObserveTutorialCompletedUseCase(TutorialFlow.XXX)` at the entry point to route first-time users to `XxxTutorial`, then `popUpTo<Destination.XxxTutorial> { inclusive = true }` when finished.
+
+---
+
+## 5. Conventions & Gotchas
+
+- **One target key per component, even across multiple flows:** `TutorialTargetKey` identifies a UI element on the screen, not a flow. Attach `.tutorialTarget(key)` once; multiple tutorial flows can point to the same key independently.
+- **Keep tooltip copy in UI, not ViewModel:** `toTooltipContent()` lives in the Composable file so strings stay localizable via `stringResource` and ViewModels stay free of `SpotlightShape` / `Dp`.
+- **Circle vs RoundedRect cutouts:** Set `cutoutShape = SpotlightShape.Circle` on `TutorialTooltipContent` for circular buttons; `TutorialOverlay` morphs the corner radius smoothly between steps.
+- **No-flicker transitions:** `TutorialOverlay` keeps the scrim mounted across step changes and animates the spotlight bounds, corner radius, tap hint, and tooltip offset automatically.
+- **Back button:** `TutorialOverlay` installs a `BackHandler` wired to `onDismissClick`.
+
+---
+
+## 6. Running Tutorial Tests
+
+```bash
+./gradlew :feature:tutorial:domain:testDebugUnitTest
+./gradlew :feature:tutorial:data:testDebugUnitTest
+./gradlew :core:ui:compileDebugAndroidTestKotlin
+./gradlew :core:ui:connectedDebugAndroidTest   # requires an emulator or device
+```

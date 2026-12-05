@@ -25,7 +25,9 @@ class AppViewModelTest {
         analyticsTracker = FakeAnalyticsTracker()
     }
 
-    private fun createViewModel(repo: FakeSettingsRepository = repository) = AppViewModel(
+    private fun createViewModel(
+        repo: FakeSettingsRepository = repository,
+    ) = AppViewModel(
         analyticsTracker = analyticsTracker,
         getThemeModeUseCase = GetThemeModeUseCase(repo),
     )
