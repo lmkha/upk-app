@@ -1,0 +1,129 @@
+package com.example.upk.core.ui.tutorial
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+
+data class TutorialTooltipContent(
+    val title: String,
+    val description: String,
+    val nextLabel: String,
+    val closeContentDescription: String = "Close tutorial",
+    val touchMode: TutorialTouchMode = TutorialTouchMode.PASS_THROUGH_TARGET,
+)
+
+@Composable
+fun TutorialOverlay(
+    stepKey: Any?,
+    targetBoundsInWindow: Rect?,
+    content: TutorialTooltipContent?,
+    onNextClick: () -> Unit,
+    onDismissClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f),
+    onDisplayed: () -> Unit = {},
+    settleDelayMs: Long = 80L,
+) {
+    var settledBounds by remember(stepKey) { mutableStateOf<Rect?>(null) }
+    val currentOnDisplayed by rememberUpdatedState(onDisplayed)
+
+    LaunchedEffect(stepKey, targetBoundsInWindow) {
+        if (stepKey == null || targetBoundsInWindow == null) {
+            settledBounds = null
+            return@LaunchedEffect
+        }
+        if (settleDelayMs > 0L) {
+            delay(settleDelayMs.milliseconds)
+        }
+        settledBounds = targetBoundsInWindow
+        currentOnDisplayed()
+    }
+
+    val activeBounds = settledBounds ?: return
+    if (content == null) return
+
+    BackHandler(onBack = onDismissClick)
+
+    var overlayOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+    var overlayHeightPx by remember { mutableIntStateOf(0) }
+    var tooltipHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val spacingPx = with(density) { 16.dp.roundToPx() }
+    val topInsetPx = WindowInsets.safeDrawing.getTop(density)
+    val bottomInsetPx = WindowInsets.safeDrawing.getBottom(density)
+
+    val localTargetRect = activeBounds.translate(-overlayOriginInWindow)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { cords ->
+                overlayOriginInWindow = cords.positionInWindow()
+                overlayHeightPx = cords.size.height
+            },
+    ) {
+        SpotlightScrim(
+            targetRect = localTargetRect,
+            scrimColor = scrimColor,
+        )
+
+        TutorialTouchBlocker(
+            targetRect = localTargetRect,
+            touchMode = content.touchMode,
+        )
+
+        TapHintIndicator(center = localTargetRect.center)
+
+        val minTopPx = topInsetPx + spacingPx
+        val maxTopPx = (overlayHeightPx - bottomInsetPx - tooltipHeightPx - spacingPx)
+            .coerceAtLeast(minTopPx)
+        val spaceBelow = overlayHeightPx - bottomInsetPx - localTargetRect.bottom.roundToInt()
+        val placeAbove = tooltipHeightPx > 0 && spaceBelow < tooltipHeightPx + spacingPx * 2
+        val tooltipTopPx = if (placeAbove) {
+            (localTargetRect.top.roundToInt() - tooltipHeightPx - spacingPx)
+                .coerceIn(minTopPx, maxTopPx)
+        } else {
+            (localTargetRect.bottom.roundToInt() + spacingPx)
+                .coerceIn(minTopPx, maxTopPx)
+        }
+
+        TutorialTooltipCard(
+            title = content.title,
+            description = content.description,
+            nextLabel = content.nextLabel,
+            onNextClick = onNextClick,
+            onDismissClick = onDismissClick,
+            closeContentDescription = content.closeContentDescription,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .offset { IntOffset(x = 0, y = tooltipTopPx) }
+                .onSizeChanged { tooltipHeightPx = it.height },
+        )
+    }
+}

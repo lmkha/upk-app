@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 fun HomeScreen(
     modifier: Modifier = Modifier,
     onNavigateToSettings: () -> Unit,
+    onNavigateToTutorial: () -> Unit = {},
 ) {
     Column(
         modifier = modifier,
@@ -25,6 +26,10 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(16.dp))
         Button(onClick = onNavigateToSettings) {
             Text("Open Settings")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(onClick = onNavigateToTutorial) {
+            Text("Open Tutorial Demo")
         }
     }
 }

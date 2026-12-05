@@ -53,11 +53,15 @@ fun App(
                 composable<Destination.MainGraph.Home> {
                     HomeScreen(
                         onNavigateToSettings = { navController.navigate(Destination.Settings) },
+                        onNavigateToTutorial = { navController.navigate(Destination.Tutorial) },
                     )
                 }
             }
             composable<Destination.Settings> {
                 SettingsScreen(modifier = Modifier.fillMaxSize())
+            }
+            composable<Destination.Tutorial> {
+                TutorialScreen(modifier = Modifier.fillMaxSize())
             }
         }
     }

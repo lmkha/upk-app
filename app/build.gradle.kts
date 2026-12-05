@@ -145,6 +145,7 @@ dependencies {
 
     implementation(libs.androidx.core.splashscreen)
 
+    implementation(project(":core:ui"))
     implementation(project(":core:data"))
     implementation(project(":core:common"))
     implementation(project(":core:analytics"))
@@ -154,6 +155,8 @@ dependencies {
     implementation(project(":feature:settings:ui"))
     implementation(project(":feature:settings:domain"))
     implementation(project(":feature:settings:data"))
+    implementation(project(":feature:tutorial:domain"))
+    implementation(project(":feature:tutorial:data"))
 }
 
 kotlin {
