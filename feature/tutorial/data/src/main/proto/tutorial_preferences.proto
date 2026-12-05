@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+option java_package = "com.example.upk.tutorial.data";
+option java_multiple_files = true;
+
+message TutorialPreferences {
+  map<string, int32> completed_versions = 1;
+}

@@ -154,6 +154,7 @@ dependencies {
     implementation(project(":feature:settings:ui"))
     implementation(project(":feature:settings:domain"))
     implementation(project(":feature:settings:data"))
+    implementation(project(":feature:tutorial:data"))
 }
 
 kotlin {
