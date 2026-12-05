@@ -1,6 +1,10 @@
 package com.example.upk.core.ui.tutorial
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,15 +54,19 @@ fun TutorialOverlay(
     onDisplayed: () -> Unit = {},
     settleDelayMs: Long = 80L,
 ) {
-    var settledBounds by remember(stepKey) { mutableStateOf<Rect?>(null) }
+    var settledBounds by remember { mutableStateOf<Rect?>(null) }
     val currentOnDisplayed by rememberUpdatedState(onDisplayed)
 
     LaunchedEffect(stepKey, targetBoundsInWindow) {
-        if (stepKey == null || targetBoundsInWindow == null) {
+        if (stepKey == null) {
             settledBounds = null
             return@LaunchedEffect
         }
-        if (settleDelayMs > 0L) {
+        if (targetBoundsInWindow == null) {
+            // Keep the scrim mounted at the previous bounds while waiting for the next target.
+            return@LaunchedEffect
+        }
+        if (settledBounds == null && settleDelayMs > 0L) {
             delay(settleDelayMs.milliseconds)
         }
         settledBounds = targetBoundsInWindow
@@ -79,17 +87,22 @@ fun TutorialOverlay(
     val bottomInsetPx = WindowInsets.safeDrawing.getBottom(density)
 
     val localTargetRect = activeBounds.translate(-overlayOriginInWindow)
+    val animatedTargetRect by animateRectAsState(
+        targetValue = localTargetRect,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "tutorialSpotlightRect",
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { cords ->
-                overlayOriginInWindow = cords.positionInWindow()
-                overlayHeightPx = cords.size.height
+            .onGloballyPositioned { coords ->
+                overlayOriginInWindow = coords.positionInWindow()
+                overlayHeightPx = coords.size.height
             },
     ) {
         SpotlightScrim(
-            targetRect = localTargetRect,
+            targetRect = animatedTargetRect,
             scrimColor = scrimColor,
         )
 
@@ -98,20 +111,25 @@ fun TutorialOverlay(
             touchMode = content.touchMode,
         )
 
-        TapHintIndicator(center = localTargetRect.center)
+        TapHintIndicator(center = animatedTargetRect.center)
 
         val minTopPx = topInsetPx + spacingPx
         val maxTopPx = (overlayHeightPx - bottomInsetPx - tooltipHeightPx - spacingPx)
             .coerceAtLeast(minTopPx)
         val spaceBelow = overlayHeightPx - bottomInsetPx - localTargetRect.bottom.roundToInt()
         val placeAbove = tooltipHeightPx > 0 && spaceBelow < tooltipHeightPx + spacingPx * 2
-        val tooltipTopPx = if (placeAbove) {
+        val targetTooltipTopPx = if (placeAbove) {
             (localTargetRect.top.roundToInt() - tooltipHeightPx - spacingPx)
                 .coerceIn(minTopPx, maxTopPx)
         } else {
             (localTargetRect.bottom.roundToInt() + spacingPx)
                 .coerceIn(minTopPx, maxTopPx)
         }
+        val animatedTooltipTopPx by animateIntAsState(
+            targetValue = targetTooltipTopPx,
+            animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+            label = "tutorialTooltipTop",
+        )
 
         TutorialTooltipCard(
             title = content.title,
@@ -122,7 +140,7 @@ fun TutorialOverlay(
             closeContentDescription = content.closeContentDescription,
             modifier = Modifier
                 .padding(horizontal = 16.dp)
-                .offset { IntOffset(x = 0, y = tooltipTopPx) }
+                .offset { IntOffset(x = 0, y = animatedTooltipTopPx) }
                 .onSizeChanged { tooltipHeightPx = it.height },
         )
     }

@@ -55,6 +55,10 @@ class TutorialScreenViewModelTest {
 
         viewModel.onIntent(TutorialScreenIntent.DemoAction(ColorDemoIntent.ColorSelected(DemoColor.BLUE)))
         assertEquals("Blue", viewModel.uiState.value.demoState.selectedValue)
+        assertEquals(ColorTutorialStep.TAP_ORANGE, viewModel.uiState.value.currentStep)
+
+        viewModel.onIntent(TutorialScreenIntent.DemoAction(ColorDemoIntent.ColorSelected(DemoColor.ORANGE)))
+        assertEquals("Orange", viewModel.uiState.value.demoState.selectedValue)
         assertNull(viewModel.uiState.value.currentStep)
         assertTrue(viewModel.uiState.value.isTutorialCompleted)
         assertEquals(

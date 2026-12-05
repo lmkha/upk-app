@@ -1,12 +1,9 @@
 package com.example.upk.core.ui.tutorial
 
-import androidx.compose.animation.core.animateRectAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -25,12 +22,6 @@ fun SpotlightScrim(
     cornerRadius: Dp = 12.dp,
     targetPadding: Dp = 4.dp,
 ) {
-    val animatedRect by animateRectAsState(
-        targetValue = targetRect,
-        animationSpec = tween(durationMillis = 250),
-        label = "tutorialSpotlightRect",
-    )
-
     Canvas(
         modifier = modifier
             .fillMaxSize()
@@ -39,7 +30,7 @@ fun SpotlightScrim(
         drawRect(color = scrimColor)
 
         val paddingPx = targetPadding.toPx()
-        val padded = animatedRect.inflate(paddingPx)
+        val padded = targetRect.inflate(paddingPx)
         val radiusPx = cornerRadius.toPx()
 
         drawRoundRect(

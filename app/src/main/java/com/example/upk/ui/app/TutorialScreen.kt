@@ -33,6 +33,7 @@ import com.example.upk.core.ui.tutorial.rememberTutorialOverlayState
 import com.example.upk.core.ui.tutorial.tutorialTarget
 import com.example.upk.ui.theme.TutorialBlue
 import com.example.upk.ui.theme.TutorialGreen
+import com.example.upk.ui.theme.TutorialOrange
 import com.example.upk.ui.theme.TutorialRed
 import com.example.upk.ui.theme.UPKTheme
 
@@ -74,48 +75,62 @@ fun TutorialScreenContent(
     onIntent: (ColorDemoIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = "Value: ${uiState.selectedValue}",
-            style = MaterialTheme.typography.headlineMedium,
+    Box(modifier = modifier.fillMaxSize()) {
+        ColorOptionBox(
+            label = DemoColor.ORANGE.label,
+            color = TutorialOrange,
+            onClick = { onIntent(ColorDemoIntent.ColorSelected(DemoColor.ORANGE)) },
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(16.dp)
+                .tutorialTarget(ColorTutorialTarget.ORANGE_BUTTON),
         )
 
-        Spacer(modifier = Modifier.height(32.dp))
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ColorOptionBox(
-                label = DemoColor.GREEN.label,
-                color = TutorialGreen,
-                onClick = { onIntent(ColorDemoIntent.ColorSelected(DemoColor.GREEN)) },
-                modifier = Modifier.tutorialTarget(ColorTutorialTarget.GREEN_BUTTON),
+            Text(
+                text = "Value: ${uiState.selectedValue}",
+                style = MaterialTheme.typography.headlineMedium,
             )
-            ColorOptionBox(
-                label = DemoColor.RED.label,
-                color = TutorialRed,
-                onClick = { onIntent(ColorDemoIntent.ColorSelected(DemoColor.RED)) },
-                modifier = Modifier.tutorialTarget(ColorTutorialTarget.RED_BUTTON),
-            )
-            ColorOptionBox(
-                label = DemoColor.BLUE.label,
-                color = TutorialBlue,
-                onClick = { onIntent(ColorDemoIntent.ColorSelected(DemoColor.BLUE)) },
-                modifier = Modifier.tutorialTarget(ColorTutorialTarget.BLUE_BUTTON),
-            )
-        }
 
-        if (showReplayButton) {
             Spacer(modifier = Modifier.height(32.dp))
-            Button(
-                onClick = { onIntent(ColorDemoIntent.ReplayTutorialClicked) },
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = "Replay Tutorial")
+                ColorOptionBox(
+                    label = DemoColor.GREEN.label,
+                    color = TutorialGreen,
+                    onClick = { onIntent(ColorDemoIntent.ColorSelected(DemoColor.GREEN)) },
+                    modifier = Modifier.tutorialTarget(ColorTutorialTarget.GREEN_BUTTON),
+                )
+                ColorOptionBox(
+                    label = DemoColor.RED.label,
+                    color = TutorialRed,
+                    onClick = { onIntent(ColorDemoIntent.ColorSelected(DemoColor.RED)) },
+                    modifier = Modifier.tutorialTarget(ColorTutorialTarget.RED_BUTTON),
+                )
+                ColorOptionBox(
+                    label = DemoColor.BLUE.label,
+                    color = TutorialBlue,
+                    onClick = { onIntent(ColorDemoIntent.ColorSelected(DemoColor.BLUE)) },
+                    modifier = Modifier.tutorialTarget(ColorTutorialTarget.BLUE_BUTTON),
+                )
+            }
+
+            if (showReplayButton) {
+                Spacer(modifier = Modifier.height(32.dp))
+                Button(
+                    onClick = { onIntent(ColorDemoIntent.ReplayTutorialClicked) },
+                ) {
+                    Text(text = "Replay Tutorial")
+                }
             }
         }
     }
@@ -157,7 +172,12 @@ private fun ColorTutorialStep.toTooltipContent(): TutorialTooltipContent = when 
     )
     ColorTutorialStep.TAP_BLUE -> TutorialTooltipContent(
         title = "Step 3: Blue",
-        description = "Tap the blue box to change the value above to Blue and finish.",
+        description = "Tap the blue box to change the value above to Blue.",
+        nextLabel = "Next",
+    )
+    ColorTutorialStep.TAP_ORANGE -> TutorialTooltipContent(
+        title = "Step 4: Orange",
+        description = "Tap the orange box in the top-left corner to finish.",
         nextLabel = "Done",
     )
 }

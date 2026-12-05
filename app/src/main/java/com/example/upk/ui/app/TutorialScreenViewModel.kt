@@ -20,18 +20,21 @@ enum class ColorTutorialTarget : TutorialTargetKey {
     GREEN_BUTTON,
     RED_BUTTON,
     BLUE_BUTTON,
+    ORANGE_BUTTON,
 }
 
 enum class ColorTutorialStep(val targetKey: ColorTutorialTarget) {
     TAP_GREEN(ColorTutorialTarget.GREEN_BUTTON),
     TAP_RED(ColorTutorialTarget.RED_BUTTON),
     TAP_BLUE(ColorTutorialTarget.BLUE_BUTTON),
+    TAP_ORANGE(ColorTutorialTarget.ORANGE_BUTTON),
 }
 
 enum class DemoColor(val label: String) {
     GREEN("Green"),
     RED("Red"),
     BLUE("Blue"),
+    ORANGE("Orange"),
 }
 
 data class ColorDemoUiState(
@@ -104,6 +107,7 @@ class TutorialScreenViewModel @Inject constructor(
             ColorTutorialStep.TAP_GREEN -> color == DemoColor.GREEN
             ColorTutorialStep.TAP_RED -> color == DemoColor.RED
             ColorTutorialStep.TAP_BLUE -> color == DemoColor.BLUE
+            ColorTutorialStep.TAP_ORANGE -> color == DemoColor.ORANGE
             null -> false
         }
         if (matchesCurrentStep && currentStep != null) {
@@ -117,6 +121,7 @@ class TutorialScreenViewModel @Inject constructor(
             ColorTutorialStep.TAP_GREEN -> DemoColor.GREEN
             ColorTutorialStep.TAP_RED -> DemoColor.RED
             ColorTutorialStep.TAP_BLUE -> DemoColor.BLUE
+            ColorTutorialStep.TAP_ORANGE -> DemoColor.ORANGE
         }
         selectColor(sampleColor)
     }
@@ -125,7 +130,8 @@ class TutorialScreenViewModel @Inject constructor(
         val nextStep = when (step) {
             ColorTutorialStep.TAP_GREEN -> ColorTutorialStep.TAP_RED
             ColorTutorialStep.TAP_RED -> ColorTutorialStep.TAP_BLUE
-            ColorTutorialStep.TAP_BLUE -> null
+            ColorTutorialStep.TAP_BLUE -> ColorTutorialStep.TAP_ORANGE
+            ColorTutorialStep.TAP_ORANGE -> null
         }
         if (nextStep == null) {
             finishAndPersist()
