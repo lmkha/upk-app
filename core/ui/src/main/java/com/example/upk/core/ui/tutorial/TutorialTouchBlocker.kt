@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
 
 @Composable
-fun TutorialTouchBlocker(
+internal fun TutorialTouchBlocker(
     targetRect: Rect,
     touchMode: TutorialTouchMode,
     modifier: Modifier = Modifier,
