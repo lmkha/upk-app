@@ -64,11 +64,13 @@ class SettingsScreenTest {
 
     private fun setContent(
         viewModel: SettingsViewModel = createViewModel(),
+        onNavigateBack: () -> Unit = {},
         onNavigateToTutorial: () -> Unit = {},
     ) {
         composeRule.setContent {
             SettingsScreen(
                 viewModel = viewModel,
+                onNavigateBack = onNavigateBack,
                 onNavigateToTutorial = onNavigateToTutorial,
             )
         }
@@ -193,7 +195,19 @@ class SettingsScreenTest {
         composeRule.onNode(indeterminateProgress).assertDoesNotExist()
     }
 
-    // ---------- Tutorial ----------
+    // ---------- Tutorial & navigation ----------
+
+    @Test
+    fun clickingBackButtonInvokesOnNavigateBack() {
+        var backCount = 0
+        setContent(onNavigateBack = { backCount++ })
+
+        composeRule.onNodeWithText("Back").assertIsDisplayed().performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(1, backCount)
+        }
+    }
 
     @Test
     fun clickingTutorialButtonInvokesOnNavigateToTutorial() {

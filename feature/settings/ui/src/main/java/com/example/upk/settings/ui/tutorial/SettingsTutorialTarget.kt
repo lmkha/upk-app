@@ -6,4 +6,6 @@ internal enum class SettingsTutorialTarget : TutorialTargetKey {
     DARK_OPTION,
     LIGHT_OPTION,
     SYSTEM_OPTION,
+    BACK_BUTTON,
+    OPEN_SETTINGS_BUTTON,
 }

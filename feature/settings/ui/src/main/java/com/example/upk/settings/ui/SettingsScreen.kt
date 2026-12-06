@@ -32,6 +32,7 @@ import com.example.upk.settings.ui.tutorial.SettingsTutorialTarget
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
+    onNavigateBack: () -> Unit = {},
     onNavigateToTutorial: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -47,6 +48,7 @@ fun SettingsScreen(
     SettingsContent(
         uiState = uiState,
         onIntent = viewModel::onIntent,
+        onBackClick = onNavigateBack,
         onTutorialClick = currentOnNavigateToTutorial,
         modifier = modifier,
     )
@@ -57,6 +59,7 @@ internal fun SettingsContent(
     uiState: SettingsUiState,
     onIntent: (SettingsIntent) -> Unit,
     modifier: Modifier = Modifier,
+    onBackClick: () -> Unit = {},
     onTutorialClick: () -> Unit = {},
 ) {
     Column(
@@ -71,10 +74,20 @@ internal fun SettingsContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Appearance",
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = onBackClick,
+                    modifier = Modifier.tutorialTarget(SettingsTutorialTarget.BACK_BUTTON),
+                ) {
+                    Text("Back")
+                }
+
+                Text(
+                    text = "Appearance",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
 
             TextButton(onClick = onTutorialClick) {
                 Text("Tutorial")

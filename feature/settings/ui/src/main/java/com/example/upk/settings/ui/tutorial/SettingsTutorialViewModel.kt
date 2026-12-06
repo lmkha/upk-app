@@ -22,6 +22,8 @@ enum class SettingsTutorialStep(
     SELECT_DARK(SettingsTutorialTarget.DARK_OPTION),
     SELECT_LIGHT(SettingsTutorialTarget.LIGHT_OPTION),
     SELECT_SYSTEM(SettingsTutorialTarget.SYSTEM_OPTION),
+    TAP_BACK(SettingsTutorialTarget.BACK_BUTTON),
+    OPEN_SETTINGS_FROM_HOME(SettingsTutorialTarget.OPEN_SETTINGS_BUTTON),
 }
 
 data class SettingsTutorialUiState(
@@ -31,10 +33,15 @@ data class SettingsTutorialUiState(
     ),
     val currentStep: SettingsTutorialStep? = SettingsTutorialStep.SELECT_DARK,
     val isFinished: Boolean = false,
-)
+) {
+    val isShowingHome: Boolean
+        get() = currentStep == SettingsTutorialStep.OPEN_SETTINGS_FROM_HOME
+}
 
 sealed interface SettingsTutorialIntent {
     data class SettingsAction(val intent: SettingsIntent) : SettingsTutorialIntent
+    data object BackClicked : SettingsTutorialIntent
+    data object OpenSettingsClicked : SettingsTutorialIntent
     data object NextClicked : SettingsTutorialIntent
     data object SkipClicked : SettingsTutorialIntent
 }
@@ -50,6 +57,8 @@ class SettingsTutorialViewModel @Inject constructor(
     fun onIntent(intent: SettingsTutorialIntent) {
         when (intent) {
             is SettingsTutorialIntent.SettingsAction -> handleSettingsAction(intent.intent)
+            SettingsTutorialIntent.BackClicked -> handleBackClicked()
+            SettingsTutorialIntent.OpenSettingsClicked -> handleOpenSettingsClicked()
             SettingsTutorialIntent.NextClicked -> handleNextClicked()
             SettingsTutorialIntent.SkipClicked -> finishAndPersist()
         }
@@ -76,27 +85,47 @@ class SettingsTutorialViewModel @Inject constructor(
             SettingsTutorialStep.SELECT_DARK -> themeMode == ThemeMode.DARK
             SettingsTutorialStep.SELECT_LIGHT -> themeMode == ThemeMode.LIGHT
             SettingsTutorialStep.SELECT_SYSTEM -> themeMode == ThemeMode.SYSTEM
+            SettingsTutorialStep.TAP_BACK,
+            SettingsTutorialStep.OPEN_SETTINGS_FROM_HOME,
+            -> false
         }
         if (matchesCurrentStep) {
             advance(currentStep)
         }
     }
 
+    private fun handleBackClicked() {
+        val currentStep = _uiState.value.currentStep ?: return
+        if (currentStep == SettingsTutorialStep.TAP_BACK) {
+            advance(currentStep)
+        }
+    }
+
+    private fun handleOpenSettingsClicked() {
+        val currentStep = _uiState.value.currentStep ?: return
+        if (currentStep == SettingsTutorialStep.OPEN_SETTINGS_FROM_HOME) {
+            advance(currentStep)
+        }
+    }
+
     private fun handleNextClicked() {
         val currentStep = _uiState.value.currentStep ?: return
-        val expectedTheme = when (currentStep) {
-            SettingsTutorialStep.SELECT_DARK -> ThemeMode.DARK
-            SettingsTutorialStep.SELECT_LIGHT -> ThemeMode.LIGHT
-            SettingsTutorialStep.SELECT_SYSTEM -> ThemeMode.SYSTEM
+        when (currentStep) {
+            SettingsTutorialStep.SELECT_DARK -> selectTheme(ThemeMode.DARK)
+            SettingsTutorialStep.SELECT_LIGHT -> selectTheme(ThemeMode.LIGHT)
+            SettingsTutorialStep.SELECT_SYSTEM -> selectTheme(ThemeMode.SYSTEM)
+            SettingsTutorialStep.TAP_BACK -> advance(currentStep)
+            SettingsTutorialStep.OPEN_SETTINGS_FROM_HOME -> advance(currentStep)
         }
-        selectTheme(expectedTheme)
     }
 
     private fun advance(step: SettingsTutorialStep) {
         val nextStep = when (step) {
             SettingsTutorialStep.SELECT_DARK -> SettingsTutorialStep.SELECT_LIGHT
             SettingsTutorialStep.SELECT_LIGHT -> SettingsTutorialStep.SELECT_SYSTEM
-            SettingsTutorialStep.SELECT_SYSTEM -> null
+            SettingsTutorialStep.SELECT_SYSTEM -> SettingsTutorialStep.TAP_BACK
+            SettingsTutorialStep.TAP_BACK -> SettingsTutorialStep.OPEN_SETTINGS_FROM_HOME
+            SettingsTutorialStep.OPEN_SETTINGS_FROM_HOME -> null
         }
         if (nextStep == null) {
             finishAndPersist()

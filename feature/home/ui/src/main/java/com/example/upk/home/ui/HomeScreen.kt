@@ -15,15 +15,19 @@ import androidx.compose.ui.unit.dp
 fun HomeScreen(
     modifier: Modifier = Modifier,
     onNavigateToSettings: () -> Unit,
+    openSettingsButtonModifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("UPK App")
         Spacer(modifier = Modifier.height(16.dp))
-        Button(onClick = onNavigateToSettings) {
+        Button(
+            onClick = onNavigateToSettings,
+            modifier = openSettingsButtonModifier,
+        ) {
             Text("Open Settings")
         }
     }

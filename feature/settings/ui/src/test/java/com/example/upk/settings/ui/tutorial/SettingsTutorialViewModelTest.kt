@@ -39,11 +39,12 @@ class SettingsTutorialViewModelTest {
         assertEquals(SettingsTutorialStep.SELECT_DARK, state.currentStep)
         assertEquals(ThemeMode.SYSTEM, state.sampleState.themeMode)
         assertFalse(state.sampleState.isLoading)
+        assertFalse(state.isShowingHome)
         assertFalse(state.isFinished)
     }
 
     @Test
-    fun `selecting matching theme advances through all steps and persists completion`() = runTest {
+    fun `completing all 5 steps via direct actions advances to home and persists completion`() = runTest {
         val viewModel = createViewModel()
 
         viewModel.onIntent(
@@ -61,9 +62,18 @@ class SettingsTutorialViewModelTest {
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.SYSTEM)),
         )
+        assertEquals(ThemeMode.SYSTEM, viewModel.uiState.value.sampleState.themeMode)
+        assertEquals(SettingsTutorialStep.TAP_BACK, viewModel.uiState.value.currentStep)
+        assertFalse(viewModel.uiState.value.isShowingHome)
+
+        viewModel.onIntent(SettingsTutorialIntent.BackClicked)
+        assertEquals(SettingsTutorialStep.OPEN_SETTINGS_FROM_HOME, viewModel.uiState.value.currentStep)
+        assertTrue(viewModel.uiState.value.isShowingHome)
+
+        viewModel.onIntent(SettingsTutorialIntent.OpenSettingsClicked)
         val finalState = viewModel.uiState.value
-        assertEquals(ThemeMode.SYSTEM, finalState.sampleState.themeMode)
         assertNull(finalState.currentStep)
+        assertFalse(finalState.isShowingHome)
         assertTrue(finalState.isFinished)
         assertEquals(1, tutorialRepository.markCompletedCallCount)
         assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
@@ -86,7 +96,19 @@ class SettingsTutorialViewModelTest {
     }
 
     @Test
-    fun `clicking Next simulates expected theme and advances until finished`() = runTest {
+    fun `BackClicked and OpenSettingsClicked are ignored on non-matching steps`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onIntent(SettingsTutorialIntent.BackClicked)
+        viewModel.onIntent(SettingsTutorialIntent.OpenSettingsClicked)
+
+        assertEquals(SettingsTutorialStep.SELECT_DARK, viewModel.uiState.value.currentStep)
+        assertFalse(viewModel.uiState.value.isFinished)
+        assertEquals(0, tutorialRepository.markCompletedCallCount)
+    }
+
+    @Test
+    fun `clicking Next advances through all 5 steps until finished`() = runTest {
         val viewModel = createViewModel()
 
         viewModel.onIntent(SettingsTutorialIntent.NextClicked)
@@ -99,6 +121,13 @@ class SettingsTutorialViewModelTest {
 
         viewModel.onIntent(SettingsTutorialIntent.NextClicked)
         assertEquals(ThemeMode.SYSTEM, viewModel.uiState.value.sampleState.themeMode)
+        assertEquals(SettingsTutorialStep.TAP_BACK, viewModel.uiState.value.currentStep)
+
+        viewModel.onIntent(SettingsTutorialIntent.NextClicked)
+        assertEquals(SettingsTutorialStep.OPEN_SETTINGS_FROM_HOME, viewModel.uiState.value.currentStep)
+        assertTrue(viewModel.uiState.value.isShowingHome)
+
+        viewModel.onIntent(SettingsTutorialIntent.NextClicked)
         assertNull(viewModel.uiState.value.currentStep)
         assertTrue(viewModel.uiState.value.isFinished)
         assertEquals(1, tutorialRepository.markCompletedCallCount)

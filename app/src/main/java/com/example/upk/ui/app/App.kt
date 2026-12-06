@@ -61,6 +61,7 @@ fun App(
                 composable<Destination.SettingsGraph.Settings> {
                     SettingsScreen(
                         modifier = Modifier.fillMaxSize(),
+                        onNavigateBack = { navController.popBackStack() },
                         onNavigateToTutorial = {
                             navController.navigate(Destination.SettingsGraph.AppearanceTutorial)
                         },
@@ -71,6 +72,13 @@ fun App(
                         onFinished = {
                             navController.popBackStack<Destination.SettingsGraph.AppearanceTutorial>(
                                 inclusive = true,
+                            )
+                        },
+                        homeContent = { openSettingsModifier, onOpenSettingsClick ->
+                            HomeScreen(
+                                modifier = Modifier.fillMaxSize(),
+                                onNavigateToSettings = onOpenSettingsClick,
+                                openSettingsButtonModifier = openSettingsModifier,
                             )
                         },
                         modifier = Modifier.fillMaxSize(),

@@ -1,6 +1,12 @@
 package com.example.upk.settings.ui.tutorial
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,13 +44,26 @@ class SettingsTutorialScreenTest {
                 SettingsTutorialScreen(
                     onFinished = onFinished,
                     viewModel = viewModel,
+                    homeContent = { openSettingsModifier, onOpenSettingsClick ->
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Button(
+                                onClick = onOpenSettingsClick,
+                                modifier = openSettingsModifier,
+                            ) {
+                                Text("Open Settings")
+                            }
+                        }
+                    },
                 )
             }
         }
     }
 
     @Test
-    fun showsFirstStepTooltipAndAdvancesThroughAllSteps() {
+    fun showsFirstStepTooltipAndAdvancesThroughAllFiveSteps() {
         var finishedCount = 0
         setContent(onFinished = { finishedCount++ })
 
@@ -55,7 +74,13 @@ class SettingsTutorialScreenTest {
         composeRule.onNodeWithText("Light").performClick()
 
         composeRule.onNodeWithText("Match your device").assertIsDisplayed()
-        composeRule.onNodeWithText("Done").performClick()
+        composeRule.onNodeWithText("Next").performClick()
+
+        composeRule.onNodeWithText("Return to Home").assertIsDisplayed()
+        composeRule.onNodeWithText("Back").performClick()
+
+        composeRule.onNodeWithText("Open Settings again").assertIsDisplayed()
+        composeRule.onNodeWithText("Open Settings").performClick()
 
         composeRule.runOnIdle {
             assertEquals(1, finishedCount)
