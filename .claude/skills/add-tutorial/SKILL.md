@@ -19,7 +19,7 @@ Arguments: `<feature> <TutorialName>` (e.g. `home HomeOnboarding` or `player Pla
 3. **Create the isolated sandbox ViewModel (`:feature:<feature>:ui`):**
    - Never add `if (isTutorial)` flags to the production ViewModel.
    - Create `<TutorialName>ViewModel.kt` with:
-     - a step enum (`enum class <TutorialName>Step(val target: <Screen>TutorialTarget)`),
+     - a step enum (`enum class <TutorialName>Step(val targetKey: <Screen>TutorialTarget)`),
      - `data class <TutorialName>UiState(val currentStep: ..., val sampleState: ..., val isFinished: Boolean = false)`,
      - `sealed interface <TutorialName>Intent` (`NextClicked`, `SkipClicked`, screen action wrapper),
      - `@HiltViewModel` injecting `CompleteTutorialUseCase` (and calling it on finish or skip; rethrow `CancellationException`).
