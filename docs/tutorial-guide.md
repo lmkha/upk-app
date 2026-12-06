@@ -245,8 +245,11 @@ fun PlayerTutorialScreen(
 
 - **One target key per component, even across multiple flows:** `TutorialTargetKey` identifies a UI element on the screen, not a flow. Attach `.tutorialTarget(key)` once; multiple tutorial flows can point to the same key independently.
 - **Multi-screen tutorials:**
-  - *Within the same feature:* keep a single sandbox screen and switch between stateless `XxxContent` composables inside `Box` (e.g., with `AnimatedContent`) so `TutorialOverlay` stays mounted without flicker.
-  - *Across different features:* split into independent per-screen `TutorialFlow` entries (each screen triggers its own tutorial on first visit) instead of building cross-feature tutorial flows.
+  - *Within the same feature:* keep a single sandbox screen and switch between stateless `XxxContent` composables inside `Box` using `AnimatedContent` with a fade-only `transitionSpec` (`fadeIn(tween(150)) togetherWith fadeOut(tween(150))` — avoid default `scaleIn` + delay so `boundsInWindow()` stays accurate) so `TutorialOverlay` stays mounted without flicker.
+  - *Across different features (single logical flow):* keep **one** `TutorialFlow` entry (do not add an extra auto-launched flow on the secondary feature) and split the UI into per-feature tutorial screens so each feature module tags its own `Content` directly with its own `internal` `TutorialTargetKey` — zero cross-feature dependencies or modifier slots (reference: `SettingsTutorialScreen` → `HomeTutorialScreen` for `TutorialFlow.SETTINGS_APPEARANCE`):
+    - Earlier screen(s) emit a continuation exit (`onContinueToX`) when their last step finishes **without** calling `CompleteTutorialUseCase`; `:app` navigates to the next tutorial screen with `popUpTo<PreviousTutorial> { inclusive = true }`. Skipping (Close/Back) on an earlier screen calls `CompleteTutorialUseCase` and invokes `onSkipped()`.
+    - The final screen calls `CompleteTutorialUseCase` on both finish and skip, then pops itself inclusively to return to the originating screen with a clean back stack.
+    - Keep `TutorialOverlay` local to each tutorial screen rather than lifting a global overlay above `NavHost` in `:app`.
 - **Keep tooltip copy in UI, not ViewModel:** `toTooltipContent()` lives in the Composable file so strings stay localizable via `stringResource` and ViewModels stay free of `SpotlightShape` / `Dp`.
 - **Circle vs RoundedRect cutouts:** Set `cutoutShape = SpotlightShape.Circle` on `TutorialTooltipContent` for circular buttons; `TutorialOverlay` morphs the corner radius smoothly between steps.
 - **No-flicker transitions:** `TutorialOverlay` keeps the scrim mounted across step changes and animates the spotlight bounds, corner radius, tap hint, and tooltip offset automatically.

@@ -29,8 +29,9 @@ Arguments: `<feature> <TutorialName>` (e.g. `home HomeOnboarding` or `player Pla
    - Provide `LocalTutorialOverlayState` via `rememberTutorialOverlayState()` wrapping a `Box` with `<Screen>Content(...)` and `TutorialOverlay(...)`.
    - Map each step to `TutorialTooltipContent` in a private `toTooltipContent()` function inside the Composable file (using `stringResource` where localized and `SpotlightShape.Circle` for circular controls).
 5. **Wire navigation (`:app`):**
-   - Add a `@Serializable` route in `app/.../ui/navigation/Destination.kt` and its screen name in `app/.../ui/navigation/NavigationAnalytics.kt`.
-   - Add `composable<Destination.<TutorialName>>` in `app/.../ui/app/App.kt`, popping the tutorial route inclusively on `onFinished`.
+   - Group the feature's routes inside a nested `<Feature>Graph` in `app/.../ui/navigation/Destination.kt` (one `@Serializable data object` per tutorial) and add the analytics screen name in `app/.../ui/navigation/NavigationAnalytics.kt`.
+   - Add `composable<Destination.<Feature>Graph.<TutorialName>>` in `app/.../ui/app/App.kt`, popping the tutorial route inclusively on finish/skip.
+   - If the flow spans multiple feature modules, keep a single `TutorialFlow` and chain per-feature tutorial screens in `App.kt` (`popUpTo<PrevTutorial> { inclusive = true }`): earlier screens invoke `onContinueToX` without calling `CompleteTutorialUseCase`; only the final screen (or Skip on any screen) calls `CompleteTutorialUseCase`.
    - If auto-launching for first-time users, observe `ObserveTutorialCompletedUseCase(TutorialFlow.XXX)` at the entry point.
 6. **Tests:**
    - Unit test `<TutorialName>ViewModelTest.kt` under `feature/<feature>/ui/src/test` with `MainDispatcherRule` and a `FakeTutorialRepository`: step progression, target interaction, skip, completion persistence, and error handling.
