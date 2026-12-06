@@ -9,7 +9,7 @@ app/                      entry point: MainActivity, UPKApplication, navigation,
 core/common/              shared models, network error types, DI qualifiers (@ApplicationScope)
 core/data/                network stack: Retrofit/OkHttp, interceptors, TokenProvider, AppLanguageProvider
 core/domain/              shared domain contracts
-core/ui/                  shared Compose components
+core/ui/                  shared Compose components, including the interactive tutorial overlay kit
 core/analytics/           AnalyticsTracker contract and events, Firebase implementation, Hilt binding
 core/crashlytics/         CrashReporter contract, Firebase Crashlytics implementation, Hilt binding
 feature/<name>/domain/    models, repository interfaces, use cases. Pure Kotlin, no Android deps in logic
@@ -21,7 +21,7 @@ docs/                     developer guides for app features and cross-cutting fl
 scripts/                  environment setup (use-env.sh, use-env.bat), repo maintenance (sync-agent-rules.sh)
 ```
 
-Current features: `auth`, `home`, `payment`, `settings`. Package root is `com.example.upk`, module packages follow the path (e.g. `com.example.upk.settings.data`).
+Current features: `auth`, `home`, `payment`, `settings`, `tutorial` (`tutorial` has `domain` and `data`; its reusable UI kit lives in `core/ui` and per-screen tutorials live in each feature's `ui` module). Package root is `com.example.upk`, module packages follow the path (e.g. `com.example.upk.settings.data`).
 
 ## Architecture rules
 
@@ -31,6 +31,7 @@ Current features: `auth`, `home`, `payment`, `settings`. Package root is `com.ex
 - ViewModels expose one `StateFlow<XxxUiState>` and receive events through a `sealed interface XxxIntent` via `onIntent(intent)`. See `SettingsViewModel` as the reference.
 - Composable screens take `viewModel: XxxViewModel = hiltViewModel()` as a parameter so tests can pass a hand-built ViewModel.
 - Local persistence uses Proto DataStore. Proto files live in `src/main/proto`, serializers under `local/datastore/`.
+- Interactive tutorials follow the isolated sandbox pattern (`XxxTutorialScreen` + `XxxTutorialViewModel` reusing stateless `XxxContent`); never add `isTutorial` flags to production ViewModels. See `docs/tutorial-guide.md`.
 
 ## Code conventions
 
@@ -107,6 +108,7 @@ Tool-specific settings: `.claude/settings.json` (Claude Code), `.codex/config.to
 | --- | --- |
 | `add-feature` | scaffold `domain`/`data`/`ui` modules for a new feature and wire them into Gradle, Hilt and navigation |
 | `add-screen` | Compose screen + ViewModel + UiState/Intent + unit test + Compose test + navigation entry |
+| `add-tutorial` | interactive spotlight tutorial for a screen: `TutorialFlow`, target keys, sandbox ViewModel/Screen, tests and navigation |
 | `add-repository` | domain interface + data impl + Hilt binding + fake + tests, or add a method to an existing repository |
 | `add-use-case` | new use case + unit test in a feature's domain module |
 | `add-proto-field` | persist a new preference: proto field through data source, repository, domain and tests |

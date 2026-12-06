@@ -23,6 +23,7 @@ Target: working tree by default, or a branch / PR number if given (`gh pr diff <
    - Dependency direction `ui -> domain <- data`; no proto/DTO types outside `data`; no `Context` in ViewModels or repositories.
    - New bindings live in the feature's `*DataModule`, not `AppModule`.
    - Screens receive `viewModel` and navigation lambdas as parameters; no `NavController` inside feature modules.
+   - Interactive tutorials use an isolated sandbox screen/ViewModel reusing stateless `XxxContent` (no `isTutorial` flags in production ViewModels, no tooltip copy or `SpotlightShape` in ViewModels, `Modifier.tutorialTarget(...)` placed after outer padding).
 
    **Build**
    - New dependencies go through `libs.versions.toml`; no duplicate `include` lines; namespaces match paths.
