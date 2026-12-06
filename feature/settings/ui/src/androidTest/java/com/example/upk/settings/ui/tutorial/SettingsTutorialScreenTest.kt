@@ -29,14 +29,18 @@ class SettingsTutorialScreenTest {
         tutorialRepository = FakeTutorialRepository()
     }
 
-    private fun setContent(onFinished: () -> Unit = {}) {
+    private fun setContent(
+        onContinueToHome: () -> Unit = {},
+        onSkipped: () -> Unit = {},
+    ) {
         val viewModel = SettingsTutorialViewModel(
             completeTutorialUseCase = CompleteTutorialUseCase(tutorialRepository),
         )
         composeRule.setContent {
             MaterialTheme {
                 SettingsTutorialScreen(
-                    onFinished = onFinished,
+                    onContinueToHome = onContinueToHome,
+                    onSkipped = onSkipped,
                     viewModel = viewModel,
                 )
             }
@@ -44,9 +48,9 @@ class SettingsTutorialScreenTest {
     }
 
     @Test
-    fun showsFirstStepTooltipAndAdvancesThroughAllFourSteps() {
-        var finishedCount = 0
-        setContent(onFinished = { finishedCount++ })
+    fun completingFourStepsInvokesOnContinueToHomeWithoutPersistingYet() {
+        var continueCount = 0
+        setContent(onContinueToHome = { continueCount++ })
 
         composeRule.onNodeWithText("Try Dark mode").assertIsDisplayed()
         composeRule.onNodeWithText("Next").performClick()
@@ -61,22 +65,21 @@ class SettingsTutorialScreenTest {
         composeRule.onNodeWithText("Back").performClick()
 
         composeRule.runOnIdle {
-            assertEquals(1, finishedCount)
-            assertEquals(1, tutorialRepository.markCompletedCallCount)
-            assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
+            assertEquals(1, continueCount)
+            assertEquals(0, tutorialRepository.markCompletedCallCount)
         }
     }
 
     @Test
     fun clickingCloseSkipsTutorialAndPersistsCompletion() {
-        var finishedCount = 0
-        setContent(onFinished = { finishedCount++ })
+        var skippedCount = 0
+        setContent(onSkipped = { skippedCount++ })
 
         composeRule.onNodeWithText("Try Dark mode").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Close tutorial").performClick()
 
         composeRule.runOnIdle {
-            assertEquals(1, finishedCount)
+            assertEquals(1, skippedCount)
             assertEquals(1, tutorialRepository.markCompletedCallCount)
             assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
         }

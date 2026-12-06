@@ -16,8 +16,4 @@ enum class TutorialFlow(
         key = "settings_appearance",
         version = 1,
     ),
-    HOME_ONBOARDING(
-        key = "home_onboarding",
-        version = 1,
-    ),
 }

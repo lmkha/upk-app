@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -39,11 +38,11 @@ class SettingsTutorialViewModelTest {
         assertEquals(SettingsTutorialStep.SELECT_DARK, state.currentStep)
         assertEquals(ThemeMode.SYSTEM, state.sampleState.themeMode)
         assertFalse(state.sampleState.isLoading)
-        assertFalse(state.isFinished)
+        assertNull(state.exit)
     }
 
     @Test
-    fun `completing all 4 steps via direct actions finishes and persists completion`() = runTest {
+    fun `completing all 4 steps continues to home without marking flow completed yet`() = runTest {
         val viewModel = createViewModel()
 
         viewModel.onIntent(
@@ -67,10 +66,8 @@ class SettingsTutorialViewModelTest {
         viewModel.onIntent(SettingsTutorialIntent.BackClicked)
         val finalState = viewModel.uiState.value
         assertNull(finalState.currentStep)
-        assertTrue(finalState.isFinished)
-        assertEquals(1, tutorialRepository.markCompletedCallCount)
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.version, tutorialRepository.lastMarkedVersion)
+        assertEquals(SettingsTutorialExit.CONTINUE_TO_HOME, finalState.exit)
+        assertEquals(0, tutorialRepository.markCompletedCallCount)
     }
 
     @Test
@@ -84,7 +81,7 @@ class SettingsTutorialViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(ThemeMode.LIGHT, state.sampleState.themeMode)
         assertEquals(SettingsTutorialStep.SELECT_DARK, state.currentStep)
-        assertFalse(state.isFinished)
+        assertNull(state.exit)
         assertEquals(0, tutorialRepository.markCompletedCallCount)
     }
 
@@ -95,12 +92,12 @@ class SettingsTutorialViewModelTest {
         viewModel.onIntent(SettingsTutorialIntent.BackClicked)
 
         assertEquals(SettingsTutorialStep.SELECT_DARK, viewModel.uiState.value.currentStep)
-        assertFalse(viewModel.uiState.value.isFinished)
+        assertNull(viewModel.uiState.value.exit)
         assertEquals(0, tutorialRepository.markCompletedCallCount)
     }
 
     @Test
-    fun `clicking Next advances through all 4 steps until finished`() = runTest {
+    fun `clicking Next advances through all 4 steps and continues to home`() = runTest {
         val viewModel = createViewModel()
 
         viewModel.onIntent(SettingsTutorialIntent.NextClicked)
@@ -117,8 +114,8 @@ class SettingsTutorialViewModelTest {
 
         viewModel.onIntent(SettingsTutorialIntent.NextClicked)
         assertNull(viewModel.uiState.value.currentStep)
-        assertTrue(viewModel.uiState.value.isFinished)
-        assertEquals(1, tutorialRepository.markCompletedCallCount)
+        assertEquals(SettingsTutorialExit.CONTINUE_TO_HOME, viewModel.uiState.value.exit)
+        assertEquals(0, tutorialRepository.markCompletedCallCount)
     }
 
     @Test
@@ -129,20 +126,20 @@ class SettingsTutorialViewModelTest {
 
         val state = viewModel.uiState.value
         assertNull(state.currentStep)
-        assertTrue(state.isFinished)
+        assertEquals(SettingsTutorialExit.SKIPPED, state.exit)
         assertEquals(1, tutorialRepository.markCompletedCallCount)
         assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
         assertEquals(TutorialFlow.SETTINGS_APPEARANCE.version, tutorialRepository.lastMarkedVersion)
     }
 
     @Test
-    fun `skip still finishes tutorial when persistence fails`() = runTest {
+    fun `skip still exits tutorial when persistence fails`() = runTest {
         tutorialRepository.markCompletedError = RuntimeException("Disk full")
         val viewModel = createViewModel()
 
         viewModel.onIntent(SettingsTutorialIntent.SkipClicked)
 
-        assertTrue(viewModel.uiState.value.isFinished)
+        assertEquals(SettingsTutorialExit.SKIPPED, viewModel.uiState.value.exit)
         assertNull(viewModel.uiState.value.currentStep)
     }
 }

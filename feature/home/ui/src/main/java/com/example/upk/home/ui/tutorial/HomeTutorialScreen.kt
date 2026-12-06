@@ -69,8 +69,8 @@ internal fun HomeTutorialContent(
 
 private fun HomeTutorialStep.toTooltipContent(): TutorialTooltipContent = when (this) {
     HomeTutorialStep.OPEN_SETTINGS -> TutorialTooltipContent(
-        title = "Open Settings",
-        description = "Tap Open Settings to customize your app appearance.",
+        title = "Open Settings again",
+        description = "Tap Open Settings anytime to return to your appearance preferences.",
         nextLabel = "Done",
     )
 }

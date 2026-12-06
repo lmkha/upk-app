@@ -39,7 +39,7 @@ class HomeTutorialViewModelTest {
     }
 
     @Test
-    fun `tapping OpenSettings finishes tutorial and persists HOME_ONBOARDING completion`() = runTest {
+    fun `tapping OpenSettings finishes tutorial and persists SETTINGS_APPEARANCE completion`() = runTest {
         val viewModel = createViewModel()
 
         viewModel.onIntent(HomeTutorialIntent.OpenSettingsClicked)
@@ -48,8 +48,8 @@ class HomeTutorialViewModelTest {
         assertNull(state.currentStep)
         assertTrue(state.isFinished)
         assertEquals(1, tutorialRepository.markCompletedCallCount)
-        assertEquals(TutorialFlow.HOME_ONBOARDING.key, tutorialRepository.lastMarkedFlowKey)
-        assertEquals(TutorialFlow.HOME_ONBOARDING.version, tutorialRepository.lastMarkedVersion)
+        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
+        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.version, tutorialRepository.lastMarkedVersion)
     }
 
     @Test

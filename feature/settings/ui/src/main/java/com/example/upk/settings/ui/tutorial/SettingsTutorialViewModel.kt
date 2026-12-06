@@ -25,13 +25,18 @@ enum class SettingsTutorialStep(
     TAP_BACK(SettingsTutorialTarget.BACK_BUTTON),
 }
 
+enum class SettingsTutorialExit {
+    CONTINUE_TO_HOME,
+    SKIPPED,
+}
+
 data class SettingsTutorialUiState(
     val sampleState: SettingsUiState = SettingsUiState(
         themeMode = ThemeMode.SYSTEM,
         isLoading = false,
     ),
     val currentStep: SettingsTutorialStep? = SettingsTutorialStep.SELECT_DARK,
-    val isFinished: Boolean = false,
+    val exit: SettingsTutorialExit? = null,
 )
 
 sealed interface SettingsTutorialIntent {
@@ -54,7 +59,7 @@ class SettingsTutorialViewModel @Inject constructor(
             is SettingsTutorialIntent.SettingsAction -> handleSettingsAction(intent.intent)
             SettingsTutorialIntent.BackClicked -> handleBackClicked()
             SettingsTutorialIntent.NextClicked -> handleNextClicked()
-            SettingsTutorialIntent.SkipClicked -> finishAndPersist()
+            SettingsTutorialIntent.SkipClicked -> skipAndPersist()
         }
     }
 
@@ -111,18 +116,28 @@ class SettingsTutorialViewModel @Inject constructor(
             SettingsTutorialStep.TAP_BACK -> null
         }
         if (nextStep == null) {
-            finishAndPersist()
+            continueToHome()
         } else {
             _uiState.update { it.copy(currentStep = nextStep) }
         }
     }
 
-    private fun finishAndPersist() {
-        if (_uiState.value.isFinished) return
+    private fun continueToHome() {
+        if (_uiState.value.exit != null) return
         _uiState.update {
             it.copy(
                 currentStep = null,
-                isFinished = true,
+                exit = SettingsTutorialExit.CONTINUE_TO_HOME,
+            )
+        }
+    }
+
+    private fun skipAndPersist() {
+        if (_uiState.value.exit != null) return
+        _uiState.update {
+            it.copy(
+                currentStep = null,
+                exit = SettingsTutorialExit.SKIPPED,
             )
         }
         viewModelScope.launch {

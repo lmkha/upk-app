@@ -53,7 +53,7 @@ class HomeTutorialScreenTest {
         composeRule.runOnIdle {
             assertEquals(1, finishedCount)
             assertEquals(1, tutorialRepository.markCompletedCallCount)
-            assertEquals(TutorialFlow.HOME_ONBOARDING.key, tutorialRepository.lastMarkedFlowKey)
+            assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
         }
     }
 
@@ -67,7 +67,7 @@ class HomeTutorialScreenTest {
         composeRule.runOnIdle {
             assertEquals(1, finishedCount)
             assertEquals(1, tutorialRepository.markCompletedCallCount)
-            assertEquals(TutorialFlow.HOME_ONBOARDING.key, tutorialRepository.lastMarkedFlowKey)
+            assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
         }
     }
 }

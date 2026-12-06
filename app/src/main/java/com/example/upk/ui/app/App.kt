@@ -56,9 +56,6 @@ fun App(
                     HomeScreen(
                         modifier = Modifier.fillMaxSize(),
                         onNavigateToSettings = { navController.navigate(Destination.SettingsGraph) },
-                        onNavigateToTutorial = {
-                            navController.navigate(Destination.MainGraph.HomeTutorial)
-                        },
                     )
                 }
                 composable<Destination.MainGraph.HomeTutorial> {
@@ -84,7 +81,14 @@ fun App(
                 }
                 composable<Destination.SettingsGraph.AppearanceTutorial> {
                     SettingsTutorialScreen(
-                        onFinished = {
+                        onContinueToHome = {
+                            navController.navigate(Destination.MainGraph.HomeTutorial) {
+                                popUpTo<Destination.SettingsGraph.AppearanceTutorial> {
+                                    inclusive = true
+                                }
+                            }
+                        },
+                        onSkipped = {
                             navController.popBackStack<Destination.SettingsGraph.AppearanceTutorial>(
                                 inclusive = true,
                             )

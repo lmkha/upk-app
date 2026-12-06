@@ -57,7 +57,7 @@ class HomeTutorialViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                completeTutorialUseCase(TutorialFlow.HOME_ONBOARDING)
+                completeTutorialUseCase(TutorialFlow.SETTINGS_APPEARANCE)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {

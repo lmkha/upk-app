@@ -18,16 +18,20 @@ import com.example.upk.settings.ui.SettingsContent
 
 @Composable
 fun SettingsTutorialScreen(
-    onFinished: () -> Unit,
+    onContinueToHome: () -> Unit,
+    onSkipped: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsTutorialViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val currentOnFinished by rememberUpdatedState(onFinished)
+    val currentOnContinueToHome by rememberUpdatedState(onContinueToHome)
+    val currentOnSkipped by rememberUpdatedState(onSkipped)
 
-    LaunchedEffect(uiState.isFinished) {
-        if (uiState.isFinished) {
-            currentOnFinished()
+    LaunchedEffect(uiState.exit) {
+        when (uiState.exit) {
+            SettingsTutorialExit.CONTINUE_TO_HOME -> currentOnContinueToHome()
+            SettingsTutorialExit.SKIPPED -> currentOnSkipped()
+            null -> Unit
         }
     }
 
@@ -88,6 +92,6 @@ private fun SettingsTutorialStep.toTooltipContent(): TutorialTooltipContent = wh
     SettingsTutorialStep.TAP_BACK -> TutorialTooltipContent(
         title = "Return to Home",
         description = "Tap Back in the top-left corner to go back to the Home screen.",
-        nextLabel = "Done",
+        nextLabel = "Next",
     )
 }
