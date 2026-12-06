@@ -29,7 +29,7 @@ Current features: `auth`, `home`, `payment`, `settings`, `tutorial` (`tutorial` 
 - `domain` exposes interfaces; `data` implements them and binds with Hilt (`@Binds` in a `@Module` under `di/`).
 - Use cases are single-purpose classes with `operator fun invoke`, injected via `@Inject constructor`.
 - ViewModels expose one `StateFlow<XxxUiState>` and receive events through a `sealed interface XxxIntent` via `onIntent(intent)`. See `SettingsViewModel` as the reference.
-- Composable screens take `viewModel: XxxViewModel = hiltViewModel()` as a parameter so tests can pass a hand-built ViewModel.
+- Composable screens with a ViewModel are split into a stateful `XxxScreen(viewModel = hiltViewModel())` and a stateless `internal XxxContent(uiState, onIntent, ...)`, so tests can pass a hand-built ViewModel and previews or interactive tutorials can reuse `XxxContent` directly.
 - Local persistence uses Proto DataStore. Proto files live in `src/main/proto`, serializers under `local/datastore/`.
 - Interactive tutorials follow the isolated sandbox pattern (`XxxTutorialScreen` + `XxxTutorialViewModel` reusing stateless `XxxContent`); never add `isTutorial` flags to production ViewModels. See `docs/tutorial-guide.md`.
 
