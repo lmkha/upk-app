@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun SpotlightScrim(
+internal fun SpotlightScrim(
     targetRect: Rect,
     modifier: Modifier = Modifier,
     scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f),

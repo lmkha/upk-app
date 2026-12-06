@@ -45,17 +45,22 @@ XxxTutorialScreen
                 └── TutorialTooltipCard         // M3 card auto-positioned above or below target
 ```
 
-### Public API Files (`com.example.upk.core.ui.tutorial`)
+### Public API (`com.example.upk.core.ui.tutorial`)
 
 | File | Role |
 | --- | --- |
 | `TutorialTargetKey.kt` | Marker interface implemented by each feature's target enum |
-| `TutorialOverlayState.kt` | Holds `targets: Map<TutorialTargetKey, Rect>`, `rememberTutorialOverlayState()`, `LocalTutorialOverlayState` |
+| `TutorialOverlayState.kt` | Holds registered target bounds (`boundsFor`), `rememberTutorialOverlayState()`, `LocalTutorialOverlayState` (`register`/`unregister` and constructor are `internal`) |
 | `TutorialTargetModifier.kt` | `Modifier.tutorialTarget(targetKey, enabled)` — reports `boundsInWindow()` and cleans up on dispose |
 | `TutorialOverlay.kt` | Orchestrates scrim, touch blocker, tap hint, tooltip auto-placement, step animations, and `BackHandler` |
 | `TutorialTooltipContent.kt` | UI model for a step (`title`, `description`, `nextLabel`, `touchMode`, `cutoutShape`) |
 | `SpotlightShape.kt` | `SpotlightShape.RoundedRect(cornerRadius)` or `SpotlightShape.Circle` |
 | `TutorialTouchMode.kt` | `PASS_THROUGH_TARGET` (user can tap the highlighted control) or `INTERCEPT_ALL` (tooltip-only step) |
+
+### Internal Components (`internal` to `:core:ui`)
+
+| File | Role |
+| --- | --- |
 | `SpotlightScrim.kt` | `Canvas` using `CompositingStrategy.Offscreen` + `BlendMode.Clear` |
 | `TutorialTouchBlocker.kt` | Custom 4-rect `Layout` (Top/Bottom/Left/Right) around `targetRect` so real touches pass through the hole |
 | `TapHintIndicator.kt` | Pulsing ripple at the spotlight center (no touch interception) |

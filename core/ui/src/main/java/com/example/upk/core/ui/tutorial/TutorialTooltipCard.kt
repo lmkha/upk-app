@@ -27,7 +27,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun TutorialTooltipCard(
+internal fun TutorialTooltipCard(
     title: String,
     description: String,
     nextLabel: String,

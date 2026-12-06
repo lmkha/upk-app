@@ -8,17 +8,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 
 @Stable
-class TutorialOverlayState {
-    val targets: Map<TutorialTargetKey, Rect>
-        field = mutableStateMapOf<TutorialTargetKey, Rect>()
+class TutorialOverlayState internal constructor() {
+    private val targets = mutableStateMapOf<TutorialTargetKey, Rect>()
 
-    fun register(targetKey: TutorialTargetKey, boundsInWindow: Rect) {
+    internal fun register(targetKey: TutorialTargetKey, boundsInWindow: Rect) {
         if (boundsInWindow.width > 0f && boundsInWindow.height > 0f) {
             targets[targetKey] = boundsInWindow
         }
     }
 
-    fun unregister(targetKey: TutorialTargetKey) {
+    internal fun unregister(targetKey: TutorialTargetKey) {
         targets.remove(targetKey)
     }
 

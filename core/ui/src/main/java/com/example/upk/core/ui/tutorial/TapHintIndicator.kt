@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun TapHintIndicator(
+internal fun TapHintIndicator(
     center: Offset,
     modifier: Modifier = Modifier,
     accentColor: Color = MaterialTheme.colorScheme.tertiary,
