@@ -48,26 +48,29 @@ fun TutorialOverlay(
     settleDelayMs: Long = 80L,
 ) {
     var settledBounds by remember { mutableStateOf<Rect?>(null) }
+    var settledContent by remember { mutableStateOf<TutorialTooltipContent?>(null) }
     val currentOnDisplayed by rememberUpdatedState(onDisplayed)
 
-    LaunchedEffect(stepKey, targetBoundsInWindow) {
-        if (stepKey == null) {
+    LaunchedEffect(stepKey, targetBoundsInWindow, content) {
+        if (stepKey == null || content == null) {
             settledBounds = null
+            settledContent = null
             return@LaunchedEffect
         }
         if (targetBoundsInWindow == null) {
-            // Keep the scrim mounted at the previous bounds while waiting for the next target.
+            // Keep the scrim and previous tooltip mounted while waiting for the next target.
             return@LaunchedEffect
         }
         if (settledBounds == null && settleDelayMs > 0L) {
             delay(settleDelayMs.milliseconds)
         }
         settledBounds = targetBoundsInWindow
+        settledContent = content
         currentOnDisplayed()
     }
 
     val activeBounds = settledBounds ?: return
-    if (content == null) return
+    val activeContent = settledContent ?: return
 
     BackHandler(onBack = onDismissClick)
 
@@ -86,7 +89,7 @@ fun TutorialOverlay(
         animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
         label = "tutorialSpotlightRect",
     )
-    val targetCornerRadius = when (val shape = content.cutoutShape) {
+    val targetCornerRadius = when (val shape = activeContent.cutoutShape) {
         is SpotlightShape.RoundedRect -> shape.cornerRadius
         SpotlightShape.Circle -> with(density) {
             minOf(localTargetRect.width, localTargetRect.height).toDp() / 2f + targetPadding
@@ -115,7 +118,7 @@ fun TutorialOverlay(
 
         TutorialTouchBlocker(
             targetRect = localTargetRect,
-            touchMode = content.touchMode,
+            touchMode = activeContent.touchMode,
         )
 
         TapHintIndicator(center = animatedTargetRect.center)
@@ -139,12 +142,12 @@ fun TutorialOverlay(
         )
 
         TutorialTooltipCard(
-            title = content.title,
-            description = content.description,
-            nextLabel = content.nextLabel,
+            title = activeContent.title,
+            description = activeContent.description,
+            nextLabel = activeContent.nextLabel,
             onNextClick = onNextClick,
             onDismissClick = onDismissClick,
-            closeContentDescription = content.closeContentDescription,
+            closeContentDescription = activeContent.closeContentDescription,
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .offset { IntOffset(x = 0, y = animatedTooltipTopPx) }

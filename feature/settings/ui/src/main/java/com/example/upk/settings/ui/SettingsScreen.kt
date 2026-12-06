@@ -14,7 +14,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -22,18 +24,32 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.upk.core.ui.tutorial.tutorialTarget
 import com.example.upk.settings.domain.models.ThemeMode
+import com.example.upk.settings.ui.tutorial.SettingsTutorialTarget
 
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
+    onNavigateBack: () -> Unit = {},
+    onNavigateToTutorial: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentOnNavigateToTutorial by rememberUpdatedState(onNavigateToTutorial)
+
+    LaunchedEffect(uiState.shouldAutoLaunchTutorial) {
+        if (uiState.shouldAutoLaunchTutorial) {
+            viewModel.onIntent(SettingsIntent.TutorialAutoLaunchConsumed)
+            currentOnNavigateToTutorial()
+        }
+    }
 
     SettingsContent(
         uiState = uiState,
         onIntent = viewModel::onIntent,
+        onBackClick = onNavigateBack,
+        onTutorialClick = currentOnNavigateToTutorial,
         modifier = modifier,
     )
 }
@@ -43,6 +59,8 @@ internal fun SettingsContent(
     uiState: SettingsUiState,
     onIntent: (SettingsIntent) -> Unit,
     modifier: Modifier = Modifier,
+    onBackClick: () -> Unit = {},
+    onTutorialClick: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -51,10 +69,30 @@ internal fun SettingsContent(
         verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.Start,
     ) {
-        Text(
-            text = "Appearance",
-            style = MaterialTheme.typography.titleLarge,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = onBackClick,
+                    modifier = Modifier.tutorialTarget(SettingsTutorialTarget.BACK_BUTTON),
+                ) {
+                    Text("Back")
+                }
+
+                Text(
+                    text = "Appearance",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+
+            TextButton(onClick = onTutorialClick) {
+                Text("Tutorial")
+            }
+        }
 
         if (uiState.isLoading) {
             CircularProgressIndicator(
@@ -68,11 +106,18 @@ internal fun SettingsContent(
                     ThemeMode.SYSTEM -> "System"
                 }
 
+                val targetKey = when (option) {
+                    ThemeMode.DARK -> SettingsTutorialTarget.DARK_OPTION
+                    ThemeMode.LIGHT -> SettingsTutorialTarget.LIGHT_OPTION
+                    ThemeMode.SYSTEM -> SettingsTutorialTarget.SYSTEM_OPTION
+                }
+
                 val enabled = !uiState.isUpdatingTheme
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .tutorialTarget(targetKey)
                         .selectable(
                             selected = uiState.themeMode == option,
                             enabled = enabled,

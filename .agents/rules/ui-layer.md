@@ -42,6 +42,7 @@ Full guide: `docs/tutorial-guide.md`.
 - Define one `enum class <Name>TutorialTarget : TutorialTargetKey` per screen. Attach `Modifier.tutorialTarget(key)` **after** outer `.padding(...)` so the spotlight measures the control itself, not its margin; reuse the same key across multiple tutorial flows if they highlight the same element.
 - Keep tooltip copy (`stringResource(...)`) and `SpotlightShape` in the Composable file (`step.toTooltipContent()`), never in the ViewModel.
 - Register flows in `TutorialFlow` (`:feature:tutorial:domain`), persist completion via `CompleteTutorialUseCase` / `ObserveTutorialCompletedUseCase`, and bump `version` to re-show a tutorial after a redesign.
+- Group a feature's screen and tutorial routes in a nested `<Feature>Graph` in `Destination.kt` with one `@Serializable data object` per tutorial. For multi-screen tutorials within one feature, swap stateless `XxxContent` composables inside one sandbox screen (`AnimatedContent`) so `TutorialOverlay` stays mounted; across different features, split into separate per-screen `TutorialFlow`s.
 
 ## Navigation (app module)
 

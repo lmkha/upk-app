@@ -235,15 +235,18 @@ fun PlayerTutorialScreen(
 ```
 
 ### Step 5: Wire navigation in `:app`
-1. Add a `@Serializable` route in `Destination.kt` (and analytics screen name in `NavigationAnalytics.kt`).
-2. Add the `composable<Destination.XxxTutorial>` entry in `App.kt`.
-3. Observe `ObserveTutorialCompletedUseCase(TutorialFlow.XXX)` at the entry point to route first-time users to `XxxTutorial`, then `popUpTo<Destination.XxxTutorial> { inclusive = true }` when finished.
+1. Group the feature's routes inside a nested graph in `Destination.kt` (e.g., `Destination.SettingsGraph.Settings` and `Destination.SettingsGraph.AppearanceTutorial` — one `@Serializable data object` per tutorial flow), and add the analytics screen name in `NavigationAnalytics.kt`.
+2. Add the `navigation<Destination.<Feature>Graph>` block and `composable<Destination.<Feature>Graph.<Tutorial>>` entry in `App.kt`.
+3. Observe `ObserveTutorialCompletedUseCase(TutorialFlow.XXX)` at the screen's entry point to auto-launch first-time users, then `popBackStack<Destination.<Feature>Graph.<Tutorial>>(inclusive = true)` when finished.
 
 ---
 
 ## 5. Conventions & Gotchas
 
 - **One target key per component, even across multiple flows:** `TutorialTargetKey` identifies a UI element on the screen, not a flow. Attach `.tutorialTarget(key)` once; multiple tutorial flows can point to the same key independently.
+- **Multi-screen tutorials:**
+  - *Within the same feature:* keep a single sandbox screen and switch between stateless `XxxContent` composables inside `Box` (e.g., with `AnimatedContent`) so `TutorialOverlay` stays mounted without flicker.
+  - *Across different features:* split into independent per-screen `TutorialFlow` entries (each screen triggers its own tutorial on first visit) instead of building cross-feature tutorial flows.
 - **Keep tooltip copy in UI, not ViewModel:** `toTooltipContent()` lives in the Composable file so strings stay localizable via `stringResource` and ViewModels stay free of `SpotlightShape` / `Dp`.
 - **Circle vs RoundedRect cutouts:** Set `cutoutShape = SpotlightShape.Circle` on `TutorialTooltipContent` for circular buttons; `TutorialOverlay` morphs the corner radius smoothly between steps.
 - **No-flicker transitions:** `TutorialOverlay` keeps the scrim mounted across step changes and animates the spotlight bounds, corner radius, tap hint, and tooltip offset automatically.
