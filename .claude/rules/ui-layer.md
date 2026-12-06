@@ -34,6 +34,15 @@ Reference implementation: `feature/settings/ui/.../SettingsViewModel.kt`.
 - Loading state shows `CircularProgressIndicator`; disable interactive controls while an update is in progress instead of hiding them.
 - Selection groups use `Modifier.selectableGroup()` + `Modifier.selectable(role = Role.RadioButton)` on the row, with `RadioButton(onClick = null)` inside, so the whole row is clickable and accessible.
 
+## Interactive Tutorials
+
+Full guide: `docs/tutorial-guide.md`.
+
+- Use an isolated sandbox screen (`<Name>TutorialScreen` + `<Name>TutorialViewModel`) in the same `:feature:<name>:ui` module, reusing the stateless `<Name>Content(state, onIntent)` with sample state. Never mix `if (isTutorial)` flags into production ViewModels.
+- Define one `enum class <Name>TutorialTarget : TutorialTargetKey` per screen. Attach `Modifier.tutorialTarget(key)` **after** outer `.padding(...)` so the spotlight measures the control itself, not its margin; reuse the same key across multiple tutorial flows if they highlight the same element.
+- Keep tooltip copy (`stringResource(...)`) and `SpotlightShape` in the Composable file (`step.toTooltipContent()`), never in the ViewModel.
+- Register flows in `TutorialFlow` (`:feature:tutorial:domain`), persist completion via `CompleteTutorialUseCase` / `ObserveTutorialCompletedUseCase`, and bump `version` to re-show a tutorial after a redesign.
+
 ## Navigation (app module)
 
 - Destinations are `@Serializable` objects/classes in `app/.../ui/navigation/Destination.kt`; nested graphs are nested objects (`Destination.MainGraph.Home`).
