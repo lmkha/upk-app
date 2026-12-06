@@ -1,0 +1,76 @@
+package com.example.upk.home.ui.tutorial
+
+import com.example.upk.home.ui.FakeTutorialRepository
+import com.example.upk.home.ui.MainDispatcherRule
+import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+class HomeTutorialViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private lateinit var tutorialRepository: FakeTutorialRepository
+
+    @Before
+    fun setUp() {
+        tutorialRepository = FakeTutorialRepository()
+    }
+
+    private fun createViewModel() = HomeTutorialViewModel(
+        completeTutorialUseCase = CompleteTutorialUseCase(tutorialRepository),
+    )
+
+    @Test
+    fun `initial state starts at OPEN_SETTINGS step`() {
+        val viewModel = createViewModel()
+
+        val state = viewModel.uiState.value
+        assertEquals(HomeTutorialStep.OPEN_SETTINGS, state.currentStep)
+        assertFalse(state.isFinished)
+    }
+
+    @Test
+    fun `tapping OpenSettings finishes tutorial and persists HOME_ONBOARDING completion`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onIntent(HomeTutorialIntent.OpenSettingsClicked)
+
+        val state = viewModel.uiState.value
+        assertNull(state.currentStep)
+        assertTrue(state.isFinished)
+        assertEquals(1, tutorialRepository.markCompletedCallCount)
+        assertEquals(TutorialFlow.HOME_ONBOARDING.key, tutorialRepository.lastMarkedFlowKey)
+        assertEquals(TutorialFlow.HOME_ONBOARDING.version, tutorialRepository.lastMarkedVersion)
+    }
+
+    @Test
+    fun `clicking Next finishes tutorial and persists completion`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.onIntent(HomeTutorialIntent.NextClicked)
+
+        assertTrue(viewModel.uiState.value.isFinished)
+        assertNull(viewModel.uiState.value.currentStep)
+        assertEquals(1, tutorialRepository.markCompletedCallCount)
+    }
+
+    @Test
+    fun `clicking Skip finishes tutorial even when persistence fails`() = runTest {
+        tutorialRepository.markCompletedError = RuntimeException("Disk full")
+        val viewModel = createViewModel()
+
+        viewModel.onIntent(HomeTutorialIntent.SkipClicked)
+
+        assertTrue(viewModel.uiState.value.isFinished)
+        assertNull(viewModel.uiState.value.currentStep)
+    }
+}

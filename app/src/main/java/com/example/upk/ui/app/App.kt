@@ -16,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import com.example.upk.home.ui.HomeScreen
+import com.example.upk.home.ui.tutorial.HomeTutorialScreen
 import com.example.upk.settings.ui.SettingsScreen
 import com.example.upk.settings.ui.tutorial.SettingsTutorialScreen
 import com.example.upk.ui.navigation.Destination
@@ -53,7 +54,21 @@ fun App(
             navigation<Destination.MainGraph>(startDestination = Destination.MainGraph.Home) {
                 composable<Destination.MainGraph.Home> {
                     HomeScreen(
+                        modifier = Modifier.fillMaxSize(),
                         onNavigateToSettings = { navController.navigate(Destination.SettingsGraph) },
+                        onNavigateToTutorial = {
+                            navController.navigate(Destination.MainGraph.HomeTutorial)
+                        },
+                    )
+                }
+                composable<Destination.MainGraph.HomeTutorial> {
+                    HomeTutorialScreen(
+                        onFinished = {
+                            navController.popBackStack<Destination.MainGraph.HomeTutorial>(
+                                inclusive = true,
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -72,13 +87,6 @@ fun App(
                         onFinished = {
                             navController.popBackStack<Destination.SettingsGraph.AppearanceTutorial>(
                                 inclusive = true,
-                            )
-                        },
-                        homeContent = { openSettingsModifier, onOpenSettingsClick ->
-                            HomeScreen(
-                                modifier = Modifier.fillMaxSize(),
-                                onNavigateToSettings = onOpenSettingsClick,
-                                openSettingsButtonModifier = openSettingsModifier,
                             )
                         },
                         modifier = Modifier.fillMaxSize(),

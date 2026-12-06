@@ -7,5 +7,4 @@ internal enum class SettingsTutorialTarget : TutorialTargetKey {
     LIGHT_OPTION,
     SYSTEM_OPTION,
     BACK_BUTTON,
-    OPEN_SETTINGS_BUTTON,
 }
