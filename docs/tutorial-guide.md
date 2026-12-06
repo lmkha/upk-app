@@ -113,9 +113,93 @@ IconButton(
 ) { /* ... */ }
 ```
 
+- **One key per component across all flows:** If a component is highlighted in multiple tutorial flows (e.g., `PLAYER_SANDBOX` and `SOUND_EFFECTS`), keep a **single** `TutorialTargetKey` on that component. Each flow's step enum links to that shared key in Step 4.
+
 ### Step 4: Create `XxxTutorialViewModel` and `XxxTutorialScreen`
-- `XxxTutorialViewModel` manages the current step enum, sample `XxxUiState`, `onIntent(...)`, and calls `completeTutorialUseCase(TutorialFlow.XXX)` on finish or skip.
-- `XxxTutorialScreen` maps each step to `TutorialTooltipContent` **in the UI layer** (so it can use `stringResource(...)` and `SpotlightShape` without leaking UI types into the ViewModel):
+
+1. **Create `XxxTutorialViewModel.kt`** containing the step enum (linking each step to its `TutorialTargetKey` via `targetKey`), `UiState`, `Intent`, and sandbox progression logic:
+
+```kotlin
+enum class PlayerTutorialStep(val targetKey: PlayerTutorialTarget) {
+    TAP_PLAY(PlayerTutorialTarget.PLAY_BUTTON),
+    OPEN_EFFECTS(PlayerTutorialTarget.EFFECTS_BUTTON),
+}
+
+data class PlayerTutorialUiState(
+    val currentStep: PlayerTutorialStep? = PlayerTutorialStep.TAP_PLAY,
+    val sampleState: PlayerUiState = PlayerUiState(/* sample data */),
+    val isFinished: Boolean = false,
+)
+
+sealed interface PlayerTutorialIntent {
+    data class PlayerAction(val intent: PlayerIntent) : PlayerTutorialIntent
+    data object NextClicked : PlayerTutorialIntent
+    data object SkipClicked : PlayerTutorialIntent
+}
+
+@HiltViewModel
+class PlayerTutorialViewModel @Inject constructor(
+    private val completeTutorial: CompleteTutorialUseCase,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(PlayerTutorialUiState())
+    val uiState: StateFlow<PlayerTutorialUiState> = _uiState.asStateFlow()
+
+    fun onIntent(intent: PlayerTutorialIntent) {
+        when (intent) {
+            is PlayerTutorialIntent.PlayerAction -> handlePlayerAction(intent.intent)
+            PlayerTutorialIntent.NextClicked -> handleNextClicked()
+            PlayerTutorialIntent.SkipClicked -> finishAndPersist()
+        }
+    }
+
+    private fun handlePlayerAction(intent: PlayerIntent) {
+        val currentStep = _uiState.value.currentStep ?: return
+        // Update sampleState so the sandbox UI reacts, then advance if the action matches currentStep.
+        val matchesCurrentStep = when (currentStep) {
+            PlayerTutorialStep.TAP_PLAY -> intent is PlayerIntent.PlayClicked
+            PlayerTutorialStep.OPEN_EFFECTS -> intent is PlayerIntent.EffectsClicked
+        }
+        if (matchesCurrentStep) {
+            advance(currentStep)
+        }
+    }
+
+    private fun handleNextClicked() {
+        val currentStep = _uiState.value.currentStep ?: return
+        // Simulate the expected action so sampleState stays consistent, then advance.
+        val expectedAction = when (currentStep) {
+            PlayerTutorialStep.TAP_PLAY -> PlayerIntent.PlayClicked
+            PlayerTutorialStep.OPEN_EFFECTS -> PlayerIntent.EffectsClicked
+        }
+        handlePlayerAction(expectedAction)
+    }
+
+    private fun advance(step: PlayerTutorialStep) {
+        val nextStep = when (step) {
+            PlayerTutorialStep.TAP_PLAY -> PlayerTutorialStep.OPEN_EFFECTS
+            PlayerTutorialStep.OPEN_EFFECTS -> null
+        }
+        if (nextStep == null) {
+            finishAndPersist()
+        } else {
+            _uiState.update { it.copy(currentStep = nextStep) }
+        }
+    }
+
+    private fun finishAndPersist() {
+        _uiState.update { it.copy(currentStep = null, isFinished = true) }
+        viewModelScope.launch {
+            completeTutorial(TutorialFlow.PLAYER_SANDBOX)
+        }
+    }
+}
+```
+
+- **How steps link to keys:** Each flow defines its own `XxxTutorialStep(val targetKey: XxxTutorialTarget)` enum, binding each step to the `TutorialTargetKey` tagged in `XxxContent`. Multiple flows can point their steps to the same `TutorialTargetKey` independently.
+- **Dual progression (`PlayerAction` + `NextClicked`):** Tapping the highlighted control directly updates `sampleState` and advances when it matches `currentStep`; tapping **Next** on the tooltip simulates that same action so the sandbox UI stays in sync.
+
+2. **Build `XxxTutorialScreen`** to look up `overlayState.boundsFor(step.targetKey)` and map each step to `TutorialTooltipContent` **in the UI layer** (so it can use `stringResource(...)` and `SpotlightShape` without leaking UI types into the ViewModel):
 
 ```kotlin
 @Composable
@@ -140,7 +224,7 @@ fun PlayerTutorialScreen(
             )
             TutorialOverlay(
                 stepKey = step,
-                targetBoundsInWindow = step?.let { overlayState.boundsFor(it.target) },
+                targetBoundsInWindow = step?.let { overlayState.boundsFor(it.targetKey) },
                 content = step?.toTooltipContent(),
                 onNextClick = { viewModel.onIntent(PlayerTutorialIntent.NextClicked) },
                 onDismissClick = { viewModel.onIntent(PlayerTutorialIntent.SkipClicked) },
