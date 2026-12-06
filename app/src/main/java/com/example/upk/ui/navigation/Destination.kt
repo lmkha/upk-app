@@ -9,9 +9,6 @@ sealed interface Destination {
     data object MainGraph : Destination {
         @Serializable
         data object Home : Destination
-
-        @Serializable
-        data object HomeTutorial : Destination
     }
 
     @Serializable
@@ -21,5 +18,8 @@ sealed interface Destination {
 
         @Serializable
         data object AppearanceTutorial : Destination
+
+        @Serializable
+        data object AppearanceHomeTutorial : Destination
     }
 }

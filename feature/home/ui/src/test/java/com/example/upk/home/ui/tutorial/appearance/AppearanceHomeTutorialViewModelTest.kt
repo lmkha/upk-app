@@ -1,4 +1,4 @@
-package com.example.upk.home.ui.tutorial
+package com.example.upk.home.ui.tutorial.appearance
 
 import com.example.upk.home.ui.FakeTutorialRepository
 import com.example.upk.home.ui.MainDispatcherRule
@@ -13,7 +13,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-class HomeTutorialViewModelTest {
+class AppearanceHomeTutorialViewModelTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
@@ -25,7 +25,7 @@ class HomeTutorialViewModelTest {
         tutorialRepository = FakeTutorialRepository()
     }
 
-    private fun createViewModel() = HomeTutorialViewModel(
+    private fun createViewModel() = AppearanceHomeTutorialViewModel(
         completeTutorialUseCase = CompleteTutorialUseCase(tutorialRepository),
     )
 
@@ -34,7 +34,7 @@ class HomeTutorialViewModelTest {
         val viewModel = createViewModel()
 
         val state = viewModel.uiState.value
-        assertEquals(HomeTutorialStep.OPEN_SETTINGS, state.currentStep)
+        assertEquals(AppearanceHomeTutorialStep.OPEN_SETTINGS, state.currentStep)
         assertFalse(state.isFinished)
     }
 
@@ -42,7 +42,7 @@ class HomeTutorialViewModelTest {
     fun `tapping OpenSettings finishes tutorial and persists SETTINGS_APPEARANCE completion`() = runTest {
         val viewModel = createViewModel()
 
-        viewModel.onIntent(HomeTutorialIntent.OpenSettingsClicked)
+        viewModel.onIntent(AppearanceHomeTutorialIntent.OpenSettingsClicked)
 
         val state = viewModel.uiState.value
         assertNull(state.currentStep)
@@ -56,7 +56,7 @@ class HomeTutorialViewModelTest {
     fun `clicking Next finishes tutorial and persists completion`() = runTest {
         val viewModel = createViewModel()
 
-        viewModel.onIntent(HomeTutorialIntent.NextClicked)
+        viewModel.onIntent(AppearanceHomeTutorialIntent.NextClicked)
 
         assertTrue(viewModel.uiState.value.isFinished)
         assertNull(viewModel.uiState.value.currentStep)
@@ -68,7 +68,7 @@ class HomeTutorialViewModelTest {
         tutorialRepository.markCompletedError = RuntimeException("Disk full")
         val viewModel = createViewModel()
 
-        viewModel.onIntent(HomeTutorialIntent.SkipClicked)
+        viewModel.onIntent(AppearanceHomeTutorialIntent.SkipClicked)
 
         assertTrue(viewModel.uiState.value.isFinished)
         assertNull(viewModel.uiState.value.currentStep)

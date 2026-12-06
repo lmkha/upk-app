@@ -19,7 +19,7 @@ Arguments: `<feature> <TutorialName>` (e.g. `home HomeOnboarding` or `player Pla
 3. **Create the isolated sandbox ViewModel (`:feature:<feature>:ui`):**
    - Never add `if (isTutorial)` flags to the production ViewModel.
    - Create `<TutorialName>ViewModel.kt` with:
-     - a step enum (`enum class <TutorialName>Step(val targetKey: <Screen>TutorialTarget)`),
+     - a step enum implementing `TutorialStep` (`enum class <TutorialName>Step(override val targetKey: TutorialTargetKey) : TutorialStep` with `override val flow: TutorialFlow = TutorialFlow.XXX`),
      - `data class <TutorialName>UiState(val currentStep: ..., val sampleState: ..., val isFinished: Boolean = false)`,
      - `sealed interface <TutorialName>Intent` (`NextClicked`, `SkipClicked`, screen action wrapper),
      - `@HiltViewModel` injecting `CompleteTutorialUseCase` (and calling it on finish or skip; rethrow `CancellationException`).
@@ -29,8 +29,9 @@ Arguments: `<feature> <TutorialName>` (e.g. `home HomeOnboarding` or `player Pla
    - Provide `LocalTutorialOverlayState` via `rememberTutorialOverlayState()` wrapping a `Box` with `<Screen>Content(...)` and `TutorialOverlay(...)`.
    - Map each step to `TutorialTooltipContent` in a private `toTooltipContent()` function inside the Composable file (using `stringResource` where localized and `SpotlightShape.Circle` for circular controls).
 5. **Wire navigation (`:app`):**
-   - Add a `@Serializable` route in `app/.../ui/navigation/Destination.kt` and its screen name in `app/.../ui/navigation/NavigationAnalytics.kt`.
-   - Add `composable<Destination.<TutorialName>>` in `app/.../ui/app/App.kt`, popping the tutorial route inclusively on `onFinished`.
+   - Group the feature's routes inside a nested `<Feature>Graph` in `app/.../ui/navigation/Destination.kt` (one `@Serializable data object` per tutorial) and add the analytics screen name in `app/.../ui/navigation/NavigationAnalytics.kt`.
+   - Add `composable<Destination.<Feature>Graph.<TutorialName>>` in `app/.../ui/app/App.kt`, popping the tutorial route inclusively on finish/skip.
+   - If the flow spans multiple feature modules, keep a single `TutorialFlow`, put each secondary feature's segment in its own `tutorial/<flow>/` subpackage (reusing that screen's shared `XxxTutorialTarget`), and chain all routes inside the owning `<Feature>Graph` in `App.kt` (`popUpTo<PrevTutorial> { inclusive = true }`): earlier screens invoke `onContinueToX` without calling `CompleteTutorialUseCase`; only the final screen (or Skip on any screen) calls `CompleteTutorialUseCase`.
    - If auto-launching for first-time users, observe `ObserveTutorialCompletedUseCase(TutorialFlow.XXX)` at the entry point.
 6. **Tests:**
    - Unit test `<TutorialName>ViewModelTest.kt` under `feature/<feature>/ui/src/test` with `MainDispatcherRule` and a `FakeTutorialRepository`: step progression, target interaction, skip, completion persistence, and error handling.
