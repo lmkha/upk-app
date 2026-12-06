@@ -17,7 +17,7 @@ feature/<name>/data/      repository impls, local data sources (DataStore), DI m
 feature/<name>/ui/        Compose screens + ViewModels
 build-logic/              convention plugins (upk.android.application, upk.android.library, upk.protobuf, upk.secrets)
 gradle/libs.versions.toml version catalog; every dependency goes here, never a hardcoded version
-docs/                     the owner's testing study notes, written in Vietnamese on purpose; not a rule source
+docs/                     developer guides for app features and cross-cutting flows (tutorial, networking/auth, analytics/crashlytics, environments/secrets)
 scripts/                  environment setup (use-env.sh, use-env.bat), repo maintenance (sync-agent-rules.sh)
 ```
 
@@ -34,7 +34,7 @@ Current features: `auth`, `home`, `payment`, `settings`. Package root is `com.ex
 
 ## Code conventions
 
-- Everything in code is English: identifiers, comments, KDoc, test names, log and error strings. Agent instructions (this file, rules, skills) are English too. The only exception is `docs/testing-*.md`, which stays in Vietnamese; do not translate it.
+- Everything in code and docs is English: identifiers, comments, KDoc, test names, log and error strings, developer guides, and agent instructions (this file, rules, skills).
 - Kotlin official style. Trailing commas in multi-line parameter lists.
 - No wildcard imports.
 - Do not add a dependency without adding it to `gradle/libs.versions.toml` first.
