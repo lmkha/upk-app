@@ -8,12 +8,15 @@ import com.example.upk.core.analytics.AppAnalyticsEvent
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.settings.domain.usecases.GetThemeModeUseCase
 import com.example.upk.settings.domain.usecases.UpdateThemeModeUseCase
+import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.tutorial.domain.usecases.ObserveTutorialCompletedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -23,6 +26,7 @@ data class SettingsUiState(
     val isLoading: Boolean = true,
     val isUpdatingTheme: Boolean = false,
     val errorMessage: String? = null,
+    val shouldAutoLaunchTutorial: Boolean = false,
 )
 
 sealed interface SettingsIntent {
@@ -31,13 +35,16 @@ sealed interface SettingsIntent {
     ) : SettingsIntent
 
     data object ErrorMessageDismissed : SettingsIntent
+
+    data object TutorialAutoLaunchConsumed : SettingsIntent
 }
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val getThemeModeUseCase: GetThemeModeUseCase,
     private val updateThemeModeUseCase: UpdateThemeModeUseCase,
-    private val analyticsTracker: AnalyticsTracker
+    private val observeTutorialCompletedUseCase: ObserveTutorialCompletedUseCase,
+    private val analyticsTracker: AnalyticsTracker,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -45,6 +52,7 @@ class SettingsViewModel @Inject constructor(
 
     init {
         observeThemeMode()
+        checkTutorialAutoLaunch()
     }
 
     fun onIntent(intent: SettingsIntent) {
@@ -55,6 +63,11 @@ class SettingsViewModel @Inject constructor(
             SettingsIntent.ErrorMessageDismissed -> {
                 _uiState.update {
                     it.copy(errorMessage = null)
+                }
+            }
+            SettingsIntent.TutorialAutoLaunchConsumed -> {
+                _uiState.update {
+                    it.copy(shouldAutoLaunchTutorial = false)
                 }
             }
         }
@@ -79,6 +92,21 @@ class SettingsViewModel @Inject constructor(
                             themeMode = themeMode,
                             isLoading = false,
                         )
+                    }
+                }
+        }
+    }
+
+    private fun checkTutorialAutoLaunch() {
+        viewModelScope.launch {
+            observeTutorialCompletedUseCase(TutorialFlow.SETTINGS_APPEARANCE)
+                .take(1)
+                .catch { /* Do not auto-launch if tutorial preferences fail to load. */ }
+                .collect { isCompleted ->
+                    if (!isCompleted) {
+                        _uiState.update {
+                            it.copy(shouldAutoLaunchTutorial = true)
+                        }
                     }
                 }
         }

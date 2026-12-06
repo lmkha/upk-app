@@ -17,6 +17,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import com.example.upk.home.ui.HomeScreen
 import com.example.upk.settings.ui.SettingsScreen
+import com.example.upk.settings.ui.tutorial.SettingsTutorialScreen
 import com.example.upk.ui.navigation.Destination
 import com.example.upk.ui.navigation.toAnalyticsScreenName
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,12 +53,29 @@ fun App(
             navigation<Destination.MainGraph>(startDestination = Destination.MainGraph.Home) {
                 composable<Destination.MainGraph.Home> {
                     HomeScreen(
-                        onNavigateToSettings = { navController.navigate(Destination.Settings) },
+                        onNavigateToSettings = { navController.navigate(Destination.SettingsGraph) },
                     )
                 }
             }
-            composable<Destination.Settings> {
-                SettingsScreen(modifier = Modifier.fillMaxSize())
+            navigation<Destination.SettingsGraph>(startDestination = Destination.SettingsGraph.Settings) {
+                composable<Destination.SettingsGraph.Settings> {
+                    SettingsScreen(
+                        modifier = Modifier.fillMaxSize(),
+                        onNavigateToTutorial = {
+                            navController.navigate(Destination.SettingsGraph.AppearanceTutorial)
+                        },
+                    )
+                }
+                composable<Destination.SettingsGraph.AppearanceTutorial> {
+                    SettingsTutorialScreen(
+                        onFinished = {
+                            navController.popBackStack<Destination.SettingsGraph.AppearanceTutorial>(
+                                inclusive = true,
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }

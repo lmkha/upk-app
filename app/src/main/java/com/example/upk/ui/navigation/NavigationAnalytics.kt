@@ -5,6 +5,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 
 internal fun NavDestination.toAnalyticsScreenName(): String? = when {
     hasRoute<Destination.MainGraph.Home>() -> "home"
-    hasRoute<Destination.Settings>() -> "setting"
+    hasRoute<Destination.SettingsGraph.Settings>() -> "setting"
+    hasRoute<Destination.SettingsGraph.AppearanceTutorial>() -> "setting_appearance_tutorial"
     else -> null
 }

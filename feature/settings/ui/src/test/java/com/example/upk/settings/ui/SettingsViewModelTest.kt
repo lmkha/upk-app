@@ -3,6 +3,8 @@ package com.example.upk.settings.ui
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.settings.domain.usecases.GetThemeModeUseCase
 import com.example.upk.settings.domain.usecases.UpdateThemeModeUseCase
+import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.tutorial.domain.usecases.ObserveTutorialCompletedUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
@@ -20,11 +22,17 @@ class SettingsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var repository: FakeSettingsRepository
+    private lateinit var tutorialRepository: FakeTutorialRepository
     private lateinit var analyticsTracker: FakeAnalyticsTracker
 
     @Before
     fun setUp() {
         repository = FakeSettingsRepository()
+        tutorialRepository = FakeTutorialRepository(
+            initialVersions = mapOf(
+                TutorialFlow.SETTINGS_APPEARANCE.key to TutorialFlow.SETTINGS_APPEARANCE.version,
+            ),
+        )
         analyticsTracker = FakeAnalyticsTracker()
     }
 
@@ -32,7 +40,8 @@ class SettingsViewModelTest {
     private fun createViewModel() = SettingsViewModel(
         getThemeModeUseCase = GetThemeModeUseCase(repository),
         updateThemeModeUseCase = UpdateThemeModeUseCase(repository),
-        analyticsTracker = analyticsTracker
+        observeTutorialCompletedUseCase = ObserveTutorialCompletedUseCase(tutorialRepository),
+        analyticsTracker = analyticsTracker,
     )
 
     // ---------- Initial state ----------
@@ -123,7 +132,8 @@ class SettingsViewModelTest {
         val viewModel = SettingsViewModel(
             GetThemeModeUseCase(neverEmitRepository),
             UpdateThemeModeUseCase(neverEmitRepository),
-            analyticsTracker
+            ObserveTutorialCompletedUseCase(tutorialRepository),
+            analyticsTracker,
         )
         assertTrue(viewModel.uiState.value.isLoading)
 
@@ -219,5 +229,45 @@ class SettingsViewModelTest {
         viewModel.onIntent(SettingsIntent.ErrorMessageDismissed)
 
         assertEquals(before, viewModel.uiState.value)
+    }
+
+    // ---------- Tutorial auto-launch ----------
+
+    @Test
+    fun `shouldAutoLaunchTutorial is true when settings tutorial is not completed`() = runTest {
+        tutorialRepository = FakeTutorialRepository()
+
+        val viewModel = createViewModel()
+
+        assertTrue(viewModel.uiState.value.shouldAutoLaunchTutorial)
+    }
+
+    @Test
+    fun `shouldAutoLaunchTutorial is false when settings tutorial is already completed`() = runTest {
+        val viewModel = createViewModel()
+
+        assertFalse(viewModel.uiState.value.shouldAutoLaunchTutorial)
+    }
+
+    @Test
+    fun `consuming tutorial auto-launch clears shouldAutoLaunchTutorial`() = runTest {
+        tutorialRepository = FakeTutorialRepository()
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.shouldAutoLaunchTutorial)
+
+        viewModel.onIntent(SettingsIntent.TutorialAutoLaunchConsumed)
+
+        assertFalse(viewModel.uiState.value.shouldAutoLaunchTutorial)
+    }
+
+    @Test
+    fun `tutorial observation error does not trigger auto-launch`() = runTest {
+        tutorialRepository = FakeTutorialRepository().apply {
+            observeError = IllegalStateException("Tutorial DataStore corrupted")
+        }
+
+        val viewModel = createViewModel()
+
+        assertFalse(viewModel.uiState.value.shouldAutoLaunchTutorial)
     }
 }

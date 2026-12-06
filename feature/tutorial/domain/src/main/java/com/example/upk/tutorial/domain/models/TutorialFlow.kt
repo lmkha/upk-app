@@ -12,4 +12,8 @@ enum class TutorialFlow(
         key = "sound_effects",
         version = 1,
     ),
+    SETTINGS_APPEARANCE(
+        key = "settings_appearance",
+        version = 1,
+    ),
 }

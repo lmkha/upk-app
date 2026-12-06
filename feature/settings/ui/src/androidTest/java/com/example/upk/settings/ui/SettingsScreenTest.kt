@@ -15,6 +15,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.settings.domain.usecases.GetThemeModeUseCase
 import com.example.upk.settings.domain.usecases.UpdateThemeModeUseCase
+import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.tutorial.domain.usecases.ObserveTutorialCompletedUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flow
 import org.junit.Assert.assertEquals
@@ -36,23 +38,39 @@ class SettingsScreenTest {
     val composeRule = createComposeRule()
 
     private lateinit var repository: FakeSettingsRepository
+    private lateinit var tutorialRepository: FakeTutorialRepository
     private lateinit var analyticsTracker: FakeAnalyticsTracker
 
     @Before
     fun setUp() {
         repository = FakeSettingsRepository()
+        tutorialRepository = FakeTutorialRepository(
+            initialVersions = mapOf(
+                TutorialFlow.SETTINGS_APPEARANCE.key to TutorialFlow.SETTINGS_APPEARANCE.version,
+            ),
+        )
         analyticsTracker = FakeAnalyticsTracker()
     }
 
-    private fun createViewModel(repo: FakeSettingsRepository = repository) = SettingsViewModel(
+    private fun createViewModel(
+        repo: FakeSettingsRepository = repository,
+        tutorialRepo: FakeTutorialRepository = tutorialRepository,
+    ) = SettingsViewModel(
         getThemeModeUseCase = GetThemeModeUseCase(repo),
         updateThemeModeUseCase = UpdateThemeModeUseCase(repo),
+        observeTutorialCompletedUseCase = ObserveTutorialCompletedUseCase(tutorialRepo),
         analyticsTracker = analyticsTracker,
     )
 
-    private fun setContent(viewModel: SettingsViewModel = createViewModel()) {
+    private fun setContent(
+        viewModel: SettingsViewModel = createViewModel(),
+        onNavigateToTutorial: () -> Unit = {},
+    ) {
         composeRule.setContent {
-            SettingsScreen(viewModel = viewModel)
+            SettingsScreen(
+                viewModel = viewModel,
+                onNavigateToTutorial = onNavigateToTutorial,
+            )
         }
     }
 
@@ -173,5 +191,33 @@ class SettingsScreenTest {
 
         composeRule.onNodeWithText("DataStore is corrupted").assertIsDisplayed()
         composeRule.onNode(indeterminateProgress).assertDoesNotExist()
+    }
+
+    // ---------- Tutorial ----------
+
+    @Test
+    fun clickingTutorialButtonInvokesOnNavigateToTutorial() {
+        var navigateCount = 0
+        setContent(onNavigateToTutorial = { navigateCount++ })
+
+        composeRule.onNodeWithText("Tutorial").assertIsDisplayed().performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(1, navigateCount)
+        }
+    }
+
+    @Test
+    fun firstTimeEntryAutoLaunchesTutorialOnce() {
+        var navigateCount = 0
+        val freshTutorialRepo = FakeTutorialRepository()
+        setContent(
+            viewModel = createViewModel(tutorialRepo = freshTutorialRepo),
+            onNavigateToTutorial = { navigateCount++ },
+        )
+
+        composeRule.runOnIdle {
+            assertEquals(1, navigateCount)
+        }
     }
 }

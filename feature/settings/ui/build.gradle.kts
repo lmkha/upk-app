@@ -39,6 +39,8 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation(project(":feature:settings:domain"))
+    implementation(project(":feature:tutorial:domain"))
+    implementation(project(":core:ui"))
     implementation(project(":core:analytics"))
     implementation(project(":core:crashlytics"))
 }
