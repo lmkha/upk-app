@@ -1,4 +1,4 @@
-package com.example.upk.home.ui.tutorial
+package com.example.upk.home.ui.tutorial.appearance
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,7 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class HomeTutorialScreenTest {
+class AppearanceHomeTutorialScreenTest {
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -30,12 +30,12 @@ class HomeTutorialScreenTest {
     }
 
     private fun setContent(onFinished: () -> Unit = {}) {
-        val viewModel = HomeTutorialViewModel(
+        val viewModel = AppearanceHomeTutorialViewModel(
             completeTutorialUseCase = CompleteTutorialUseCase(tutorialRepository),
         )
         composeRule.setContent {
             MaterialTheme {
-                HomeTutorialScreen(
+                AppearanceHomeTutorialScreen(
                     onFinished = onFinished,
                     viewModel = viewModel,
                 )

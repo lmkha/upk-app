@@ -1,8 +1,11 @@
-package com.example.upk.home.ui.tutorial
+package com.example.upk.home.ui.tutorial.appearance
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.upk.core.domain.tutorial.TutorialTargetKey
+import com.example.upk.home.ui.tutorial.HomeTutorialTarget
 import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.tutorial.domain.models.TutorialStep
 import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -13,36 +16,39 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class HomeTutorialStep(
-    internal val targetKey: HomeTutorialTarget,
-) {
+enum class AppearanceHomeTutorialStep(
+    override val targetKey: TutorialTargetKey,
+) : TutorialStep {
     OPEN_SETTINGS(HomeTutorialTarget.OPEN_SETTINGS_BUTTON),
+    ;
+
+    override val flow: TutorialFlow = TutorialFlow.SETTINGS_APPEARANCE
 }
 
-data class HomeTutorialUiState(
-    val currentStep: HomeTutorialStep? = HomeTutorialStep.OPEN_SETTINGS,
+data class AppearanceHomeTutorialUiState(
+    val currentStep: AppearanceHomeTutorialStep? = AppearanceHomeTutorialStep.OPEN_SETTINGS,
     val isFinished: Boolean = false,
 )
 
-sealed interface HomeTutorialIntent {
-    data object OpenSettingsClicked : HomeTutorialIntent
-    data object NextClicked : HomeTutorialIntent
-    data object SkipClicked : HomeTutorialIntent
+sealed interface AppearanceHomeTutorialIntent {
+    data object OpenSettingsClicked : AppearanceHomeTutorialIntent
+    data object NextClicked : AppearanceHomeTutorialIntent
+    data object SkipClicked : AppearanceHomeTutorialIntent
 }
 
 @HiltViewModel
-class HomeTutorialViewModel @Inject constructor(
+class AppearanceHomeTutorialViewModel @Inject constructor(
     private val completeTutorialUseCase: CompleteTutorialUseCase,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(HomeTutorialUiState())
-    val uiState: StateFlow<HomeTutorialUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow(AppearanceHomeTutorialUiState())
+    val uiState: StateFlow<AppearanceHomeTutorialUiState> = _uiState.asStateFlow()
 
-    fun onIntent(intent: HomeTutorialIntent) {
+    fun onIntent(intent: AppearanceHomeTutorialIntent) {
         when (intent) {
-            HomeTutorialIntent.OpenSettingsClicked,
-            HomeTutorialIntent.NextClicked,
-            HomeTutorialIntent.SkipClicked,
+            AppearanceHomeTutorialIntent.OpenSettingsClicked,
+            AppearanceHomeTutorialIntent.NextClicked,
+            AppearanceHomeTutorialIntent.SkipClicked,
             -> finishAndPersist()
         }
     }
@@ -57,7 +63,7 @@ class HomeTutorialViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                completeTutorialUseCase(TutorialFlow.SETTINGS_APPEARANCE)
+                completeTutorialUseCase(AppearanceHomeTutorialStep.OPEN_SETTINGS.flow)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {

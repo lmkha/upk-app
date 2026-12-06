@@ -1,4 +1,4 @@
-package com.example.upk.home.ui.tutorial
+package com.example.upk.home.ui.tutorial.appearance
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,10 +17,10 @@ import com.example.upk.core.ui.tutorial.rememberTutorialOverlayState
 import com.example.upk.home.ui.HomeContent
 
 @Composable
-fun HomeTutorialScreen(
+fun AppearanceHomeTutorialScreen(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: HomeTutorialViewModel = hiltViewModel(),
+    viewModel: AppearanceHomeTutorialViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnFinished by rememberUpdatedState(onFinished)
@@ -31,7 +31,7 @@ fun HomeTutorialScreen(
         }
     }
 
-    HomeTutorialContent(
+    AppearanceHomeTutorialContent(
         uiState = uiState,
         onIntent = viewModel::onIntent,
         modifier = modifier,
@@ -39,9 +39,9 @@ fun HomeTutorialScreen(
 }
 
 @Composable
-internal fun HomeTutorialContent(
-    uiState: HomeTutorialUiState,
-    onIntent: (HomeTutorialIntent) -> Unit,
+internal fun AppearanceHomeTutorialContent(
+    uiState: AppearanceHomeTutorialUiState,
+    onIntent: (AppearanceHomeTutorialIntent) -> Unit,
     modifier: Modifier = Modifier,
     settleDelayMs: Long = 80L,
 ) {
@@ -51,7 +51,9 @@ internal fun HomeTutorialContent(
     CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
         Box(modifier = modifier.fillMaxSize()) {
             HomeContent(
-                onNavigateToSettings = { onIntent(HomeTutorialIntent.OpenSettingsClicked) },
+                onNavigateToSettings = {
+                    onIntent(AppearanceHomeTutorialIntent.OpenSettingsClicked)
+                },
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -59,16 +61,16 @@ internal fun HomeTutorialContent(
                 stepKey = step,
                 targetBoundsInWindow = step?.let { overlayState.boundsFor(it.targetKey) },
                 content = step?.toTooltipContent(),
-                onNextClick = { onIntent(HomeTutorialIntent.NextClicked) },
-                onDismissClick = { onIntent(HomeTutorialIntent.SkipClicked) },
+                onNextClick = { onIntent(AppearanceHomeTutorialIntent.NextClicked) },
+                onDismissClick = { onIntent(AppearanceHomeTutorialIntent.SkipClicked) },
                 settleDelayMs = settleDelayMs,
             )
         }
     }
 }
 
-private fun HomeTutorialStep.toTooltipContent(): TutorialTooltipContent = when (this) {
-    HomeTutorialStep.OPEN_SETTINGS -> TutorialTooltipContent(
+private fun AppearanceHomeTutorialStep.toTooltipContent(): TutorialTooltipContent = when (this) {
+    AppearanceHomeTutorialStep.OPEN_SETTINGS -> TutorialTooltipContent(
         title = "Open Settings again",
         description = "Tap Open Settings anytime to return to your appearance preferences.",
         nextLabel = "Done",

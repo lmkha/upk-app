@@ -2,10 +2,12 @@ package com.example.upk.settings.ui.tutorial
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.upk.core.domain.tutorial.TutorialTargetKey
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.settings.ui.SettingsIntent
 import com.example.upk.settings.ui.SettingsUiState
 import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.tutorial.domain.models.TutorialStep
 import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -17,12 +19,15 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class SettingsTutorialStep(
-    internal val targetKey: SettingsTutorialTarget,
-) {
+    override val targetKey: TutorialTargetKey,
+) : TutorialStep {
     SELECT_DARK(SettingsTutorialTarget.DARK_OPTION),
     SELECT_LIGHT(SettingsTutorialTarget.LIGHT_OPTION),
     SELECT_SYSTEM(SettingsTutorialTarget.SYSTEM_OPTION),
     TAP_BACK(SettingsTutorialTarget.BACK_BUTTON),
+    ;
+
+    override val flow: TutorialFlow = TutorialFlow.SETTINGS_APPEARANCE
 }
 
 enum class SettingsTutorialExit {
@@ -142,7 +147,7 @@ class SettingsTutorialViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                completeTutorialUseCase(TutorialFlow.SETTINGS_APPEARANCE)
+                completeTutorialUseCase(SettingsTutorialStep.SELECT_DARK.flow)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {

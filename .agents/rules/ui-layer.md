@@ -39,12 +39,12 @@ Reference implementation: `feature/settings/ui/.../SettingsViewModel.kt`.
 Full guide: `docs/tutorial-guide.md`.
 
 - Use an isolated sandbox screen (`<Name>TutorialScreen` + `<Name>TutorialViewModel`) in the same `:feature:<name>:ui` module, reusing the stateless `<Name>Content(state, onIntent)` with sample state. Never mix `if (isTutorial)` flags into production ViewModels.
-- Define one `enum class <Name>TutorialTarget : TutorialTargetKey` per screen. Attach `Modifier.tutorialTarget(key)` **after** outer `.padding(...)` so the spotlight measures the control itself, not its margin; reuse the same key across multiple tutorial flows if they highlight the same element.
+- Define one `internal enum class <Name>TutorialTarget : TutorialTargetKey` per screen and have every tutorial step enum implement `TutorialStep` (declaring both `flow: TutorialFlow` and `targetKey: TutorialTargetKey`). Attach `Modifier.tutorialTarget(key)` **after** outer `.padding(...)` so the spotlight measures the control itself, not its margin; reuse the same key across multiple tutorial flows if they highlight the same element.
 - Keep tooltip copy (`stringResource(...)`) and `SpotlightShape` in the Composable file (`step.toTooltipContent()`), never in the ViewModel.
 - Register flows in `TutorialFlow` (`:feature:tutorial:domain`), persist completion via `CompleteTutorialUseCase` / `ObserveTutorialCompletedUseCase`, and bump `version` to re-show a tutorial after a redesign.
 - Group a feature's screen and tutorial routes in a nested `<Feature>Graph` in `Destination.kt` with one `@Serializable data object` per tutorial. Keep `TutorialOverlay` local to each tutorial screen (never lift a global overlay above `NavHost`).
   - *Multi-screen within one feature:* swap stateless `XxxContent` composables inside one sandbox screen with fade-only `AnimatedContent` (no `scaleIn`) so `TutorialOverlay` stays mounted.
-  - *Single flow across multiple features:* keep one `TutorialFlow` and chain per-feature tutorial screens in `:app` (`popUpTo<PrevTutorial> { inclusive = true }`); earlier screens continue without marking completion, and only the final screen (or Skip on any screen) calls `CompleteTutorialUseCase`. Reference: `SettingsTutorialScreen` → `HomeTutorialScreen`.
+  - *Single flow across multiple features:* keep one `TutorialFlow`, place each secondary feature's segment in its own `<feature>.ui.tutorial.<flow>/` subpackage (reusing that screen's shared `XxxTutorialTarget`), and chain all routes inside the owning `<Feature>Graph` in `:app` (`popUpTo<PrevTutorial> { inclusive = true }`). Earlier screens continue without marking completion; only the final screen (or Skip on any screen) calls `CompleteTutorialUseCase`. Reference: `SettingsTutorialScreen` → `AppearanceHomeTutorialScreen`.
 
 ## Navigation (app module)
 

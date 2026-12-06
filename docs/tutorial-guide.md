@@ -17,8 +17,9 @@ flowchart LR
 
 | Module | Package | Responsibility |
 | --- | --- | --- |
+| `:core:domain` | `com.example.upk.core.domain.tutorial` | Shared pure-Kotlin marker contract `TutorialTargetKey` (exposed via `api` by `:core:ui` and `:feature:tutorial:domain`) |
 | `:core:ui` | `com.example.upk.core.ui.tutorial` | Reusable overlay UI kit (target tracking, spotlight scrim, touch blocker, tooltip, tap hint) |
-| `:feature:tutorial:domain` | `com.example.upk.tutorial.domain` | `TutorialFlow`, `TutorialRepository`, and use cases (`ObserveTutorialCompletedUseCase`, `CompleteTutorialUseCase`, `ResetTutorialsUseCase`) |
+| `:feature:tutorial:domain` | `com.example.upk.tutorial.domain` | `TutorialFlow`, `TutorialStep`, `TutorialRepository`, and use cases (`ObserveTutorialCompletedUseCase`, `CompleteTutorialUseCase`, `ResetTutorialsUseCase`) |
 | `:feature:tutorial:data` | `com.example.upk.tutorial.data` | Proto DataStore (`tutorial_preferences.pb`) storing `map<string, int32> completed_versions`, Hilt bindings |
 
 ### Core Pattern: Isolated Sandbox Screen
@@ -49,7 +50,7 @@ XxxTutorialScreen
 
 | File | Role |
 | --- | --- |
-| `TutorialTargetKey.kt` | Marker interface implemented by each feature's target enum |
+| `TutorialTargetKey.kt` (`:core:domain`) | Marker interface implemented by each feature's target enum |
 | `TutorialOverlayState.kt` | Holds registered target bounds (`boundsFor`), `rememberTutorialOverlayState()`, `LocalTutorialOverlayState` (`register`/`unregister` and constructor are `internal`) |
 | `TutorialTargetModifier.kt` | `Modifier.tutorialTarget(targetKey, enabled)` — reports `boundsInWindow()` and cleans up on dispose |
 | `TutorialOverlay.kt` | Orchestrates scrim, touch blocker, tap hint, tooltip auto-placement, step animations, and `BackHandler` |
@@ -120,9 +121,14 @@ IconButton(
 1. **Create `XxxTutorialViewModel.kt`** containing the step enum (linking each step to its `TutorialTargetKey` via `targetKey`), `UiState`, `Intent`, and sandbox progression logic:
 
 ```kotlin
-enum class PlayerTutorialStep(val targetKey: PlayerTutorialTarget) {
+enum class PlayerTutorialStep(
+    override val targetKey: TutorialTargetKey,
+) : TutorialStep {
     TAP_PLAY(PlayerTutorialTarget.PLAY_BUTTON),
     OPEN_EFFECTS(PlayerTutorialTarget.EFFECTS_BUTTON),
+    ;
+
+    override val flow: TutorialFlow = TutorialFlow.PLAYER_SANDBOX
 }
 
 data class PlayerTutorialUiState(
@@ -196,7 +202,7 @@ class PlayerTutorialViewModel @Inject constructor(
 }
 ```
 
-- **How steps link to keys:** Each flow defines its own `XxxTutorialStep(val targetKey: XxxTutorialTarget)` enum, binding each step to the `TutorialTargetKey` tagged in `XxxContent`. Multiple flows can point their steps to the same `TutorialTargetKey` independently.
+- **How steps link to keys and flows:** Each flow's step enum implements `TutorialStep` (`:feature:tutorial:domain`), enforcing at compile time that every step declares both `flow: TutorialFlow` and `targetKey: TutorialTargetKey`. Multiple flows can point their steps to the same `TutorialTargetKey` independently while keeping `XxxTutorialTarget` `internal`.
 - **Dual progression (`PlayerAction` + `NextClicked`):** Tapping the highlighted control directly updates `sampleState` and advances when it matches `currentStep`; tapping **Next** on the tooltip simulates that same action so the sandbox UI stays in sync.
 
 2. **Build `XxxTutorialScreen`** to look up `overlayState.boundsFor(step.targetKey)` and map each step to `TutorialTooltipContent` **in the UI layer** (so it can use `stringResource(...)` and `SpotlightShape` without leaking UI types into the ViewModel):
@@ -246,7 +252,8 @@ fun PlayerTutorialScreen(
 - **One target key per component, even across multiple flows:** `TutorialTargetKey` identifies a UI element on the screen, not a flow. Attach `.tutorialTarget(key)` once; multiple tutorial flows can point to the same key independently.
 - **Multi-screen tutorials:**
   - *Within the same feature:* keep a single sandbox screen and switch between stateless `XxxContent` composables inside `Box` using `AnimatedContent` with a fade-only `transitionSpec` (`fadeIn(tween(150)) togetherWith fadeOut(tween(150))` — avoid default `scaleIn` + delay so `boundsInWindow()` stays accurate) so `TutorialOverlay` stays mounted without flicker.
-  - *Across different features (single logical flow):* keep **one** `TutorialFlow` entry (do not add an extra auto-launched flow on the secondary feature) and split the UI into per-feature tutorial screens so each feature module tags its own `Content` directly with its own `internal` `TutorialTargetKey` — zero cross-feature dependencies or modifier slots (reference: `SettingsTutorialScreen` → `HomeTutorialScreen` for `TutorialFlow.SETTINGS_APPEARANCE`):
+  - *Across different features (single logical flow):* keep **one** `TutorialFlow` entry (do not add an extra auto-launched flow on the secondary feature) and split the UI into dedicated per-flow tutorial screens inside each feature's `tutorial/<flow>/` subpackage while sharing the screen's single `XxxTutorialTarget` enum — zero cross-feature dependencies, no modifier slots, and no "God ViewModel" (reference: `SettingsTutorialScreen` → `home.ui.tutorial.appearance.AppearanceHomeTutorialScreen` for `TutorialFlow.SETTINGS_APPEARANCE`):
+    - Place all chained routes of the flow inside the owning feature's `<Feature>Graph` in `Destination.kt` (e.g., `SettingsGraph.AppearanceTutorial` → `SettingsGraph.AppearanceHomeTutorial`).
     - Earlier screen(s) emit a continuation exit (`onContinueToX`) when their last step finishes **without** calling `CompleteTutorialUseCase`; `:app` navigates to the next tutorial screen with `popUpTo<PreviousTutorial> { inclusive = true }`. Skipping (Close/Back) on an earlier screen calls `CompleteTutorialUseCase` and invokes `onSkipped()`.
     - The final screen calls `CompleteTutorialUseCase` on both finish and skip, then pops itself inclusively to return to the originating screen with a clean back stack.
     - Keep `TutorialOverlay` local to each tutorial screen rather than lifting a global overlay above `NavHost` in `:app`.

@@ -1,4 +1,4 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.domain.tutorial
 
 /**
  * Marker contract for compile-time type-safe tutorial target keys. Each feature defines its own
