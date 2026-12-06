@@ -14,9 +14,10 @@ Arguments: `<feature> <ScreenName>` (e.g. `payment PaymentHistory`). The feature
    - `data class <ScreenName>UiState(...)` with `isLoading = true` default when data is loaded on start,
    - `sealed interface <ScreenName>Intent`,
    - `@HiltViewModel class <ScreenName>ViewModel @Inject constructor(use cases) : ViewModel()` with `uiState`, `onIntent`, `init { observe...() }`, and the try/catch/finally pattern for one-shot actions (rethrow `CancellationException`).
-3. Create `<ScreenName>Screen.kt`:
-   - `fun <ScreenName>Screen(modifier: Modifier = Modifier, viewModel: <ScreenName>ViewModel = hiltViewModel(), onNavigateBack: () -> Unit = {})`,
-   - collect with `collectAsStateWithLifecycle()`, render loading / content / error (with a dismiss action) states using Material 3.
+3. Create `<ScreenName>Screen.kt` split into a stateful wrapper and a stateless content composable (matching `SettingsScreen`):
+   - `fun <ScreenName>Screen(modifier: Modifier = Modifier, viewModel: <ScreenName>ViewModel = hiltViewModel(), onNavigateBack: () -> Unit = {})` — collects `uiState` with `collectAsStateWithLifecycle()` and forwards `viewModel::onIntent` plus navigation callbacks to `<ScreenName>Content`,
+   - `internal fun <ScreenName>Content(uiState: <ScreenName>UiState, onIntent: (<ScreenName>Intent) -> Unit, ..., modifier: Modifier = Modifier)` — stateless UI rendering loading / content / error (with a dismiss action) states using Material 3, ready for `@Preview` and future tutorial sandboxes,
+   - at least one `@Preview` targeting `<ScreenName>Content`.
 4. Navigation (app module): add `Destination.<ScreenName>` in `app/.../ui/navigation/Destination.kt`, a `composable<Destination.<ScreenName>>` block in `app/.../ui/app/App.kt`, and the navigation lambda on the screen that opens it if the user named one.
 5. Tests:
    - `ui/src/test/.../<ScreenName>ViewModelTest.kt`: initial state, data loaded, each intent, error path and default error message. Use `MainDispatcherRule` and the feature's fake repository; create it under `ui/src/test` if missing.

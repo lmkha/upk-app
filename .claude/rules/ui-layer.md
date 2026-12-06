@@ -26,7 +26,7 @@ Reference implementation: `feature/settings/ui/.../SettingsViewModel.kt`.
 
 - Screen entry point: `@Composable fun <Name>Screen(modifier: Modifier = Modifier, viewModel: <Name>ViewModel = hiltViewModel(), onNavigateToX: () -> Unit = {})`. Keep `viewModel` as a parameter so tests can inject one.
 - Collect state with `collectAsStateWithLifecycle()`.
-- Split into a stateless content composable when the screen grows: `<Name>Screen` collects state and wires callbacks, `<Name>Content(state, onIntent)` renders. Previews target the content composable.
+- Always split screens that have a ViewModel into a stateful `<Name>Screen(modifier, viewModel, onNavigate...)` and a stateless `internal fun <Name>Content(uiState, onIntent, ..., modifier)`. `<Name>Screen` collects state with `collectAsStateWithLifecycle()` and wires callbacks; `<Name>Content` renders the UI and serves as the target for `@Preview` and any future tutorial sandbox.
 - Navigation callbacks are plain lambdas passed in; a feature module never references `NavController` or `Destination`.
 - `Modifier` is the first optional parameter and is applied once to the root element.
 - Material 3 only (`androidx.compose.material3`). Colors and typography come from `MaterialTheme`; no hardcoded `Color(...)` or `sp` values outside `app/ui/theme`.
