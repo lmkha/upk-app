@@ -180,4 +180,42 @@ class SettingsTutorialViewModelTest {
         assertNull(state.currentStep)
         assertEquals(TutorialSegmentExit.SKIPPED, state.exit)
     }
+
+    @Test
+    fun `sampleStateForStep returns deterministic sample theme for every step`() {
+        assertEquals(ThemeMode.SYSTEM, sampleStateForStep(SettingsTutorialStep.SELECT_DARK).themeMode)
+        assertEquals(ThemeMode.DARK, sampleStateForStep(SettingsTutorialStep.SELECT_LIGHT).themeMode)
+        assertEquals(ThemeMode.LIGHT, sampleStateForStep(SettingsTutorialStep.SELECT_SYSTEM).themeMode)
+        assertEquals(ThemeMode.SYSTEM, sampleStateForStep(SettingsTutorialStep.TAP_BACK).themeMode)
+    }
+
+    @Test
+    fun `advancing after non-matching theme restores deterministic next step theme`() {
+        val viewModel = createViewModel()
+        viewModel.onIntent(
+            SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.LIGHT)),
+        )
+        assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.sampleState.themeMode)
+
+        viewModel.onIntent(
+            SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.DARK)),
+        )
+
+        val state = viewModel.uiState.value
+        assertEquals(SettingsTutorialStep.SELECT_LIGHT, state.currentStep)
+        assertEquals(ThemeMode.DARK, state.sampleState.themeMode)
+    }
+
+    @Test
+    fun `subsequent intents after exit are ignored`() {
+        val viewModel = createViewModel(canGoBackToPreviousSegment = true)
+        viewModel.onIntent(SettingsTutorialIntent.SkipClicked)
+
+        viewModel.onIntent(SettingsTutorialIntent.NextClicked)
+        viewModel.onIntent(SettingsTutorialIntent.PreviousClicked)
+
+        val state = viewModel.uiState.value
+        assertNull(state.currentStep)
+        assertEquals(TutorialSegmentExit.SKIPPED, state.exit)
+    }
 }

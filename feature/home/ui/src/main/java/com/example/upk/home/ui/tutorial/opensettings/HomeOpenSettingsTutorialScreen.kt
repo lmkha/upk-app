@@ -1,21 +1,15 @@
 package com.example.upk.home.ui.tutorial.opensettings
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.upk.core.domain.tutorial.TutorialSegmentExit
-import com.example.upk.core.ui.tutorial.LocalTutorialOverlayState
-import com.example.upk.core.ui.tutorial.TutorialOverlay
 import com.example.upk.core.ui.tutorial.TutorialProgress
+import com.example.upk.core.ui.tutorial.TutorialSegmentEffects
+import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
 import com.example.upk.core.ui.tutorial.TutorialTooltipContent
-import com.example.upk.core.ui.tutorial.rememberTutorialOverlayState
 import com.example.upk.home.ui.HomeContent
 
 @Composable
@@ -42,25 +36,15 @@ fun HomeOpenSettingsTutorialScreen(
     ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val currentOnSegmentCompleted by rememberUpdatedState(onSegmentCompleted)
-    val currentOnSkipped by rememberUpdatedState(onSkipped)
-    val currentOnPreviousSegment by rememberUpdatedState(onPreviousSegment)
-    val currentOnStepChanged by rememberUpdatedState(onStepChanged)
 
-    LaunchedEffect(uiState.exit) {
-        when (uiState.exit) {
-            TutorialSegmentExit.COMPLETED -> currentOnSegmentCompleted()
-            TutorialSegmentExit.SKIPPED -> currentOnSkipped()
-            TutorialSegmentExit.PREVIOUS -> currentOnPreviousSegment()
-            null -> Unit
-        }
-    }
-
-    LaunchedEffect(uiState.currentStepIndex) {
-        uiState.currentStepIndex?.let { stepIndex ->
-            currentOnStepChanged(stepIndex)
-        }
-    }
+    TutorialSegmentEffects(
+        exit = uiState.exit,
+        currentStepIndex = uiState.currentStepIndex,
+        onSegmentCompleted = onSegmentCompleted,
+        onSkipped = onSkipped,
+        onPreviousSegment = onPreviousSegment,
+        onStepChanged = onStepChanged,
+    )
 
     HomeOpenSettingsTutorialContent(
         uiState = uiState,
@@ -80,36 +64,28 @@ internal fun HomeOpenSettingsTutorialContent(
     isFinalSegment: Boolean = true,
     settleDelayMs: Long = 80L,
 ) {
-    val overlayState = rememberTutorialOverlayState()
-    val step = uiState.currentStep
-
-    CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
-        Box(modifier = modifier.fillMaxSize()) {
-            HomeContent(
-                onNavigateToSettings = {
-                    onIntent(HomeOpenSettingsTutorialIntent.OpenSettingsClicked)
-                },
-                modifier = Modifier.fillMaxSize(),
+    TutorialSegmentScaffold(
+        currentStep = uiState.currentStep,
+        tooltipContent = { step ->
+            step.toTooltipContent(
+                isFinalSegment = isFinalSegment,
+                progress = progress,
+                canGoBack = uiState.canGoBack,
             )
-
-            TutorialOverlay(
-                stepKey = step,
-                targetBoundsInWindow = step?.let { overlayState.boundsFor(it.targetKey) },
-                content = step?.toTooltipContent(
-                    isFinalSegment = isFinalSegment,
-                    progress = progress,
-                    canGoBack = uiState.canGoBack,
-                ),
-                onNextClick = { onIntent(HomeOpenSettingsTutorialIntent.NextClicked) },
-                onDismissClick = { onIntent(HomeOpenSettingsTutorialIntent.SkipClicked) },
-                onPreviousClick = if (uiState.canGoBack) {
-                    { onIntent(HomeOpenSettingsTutorialIntent.PreviousClicked) }
-                } else {
-                    null
-                },
-                settleDelayMs = settleDelayMs,
-            )
-        }
+        },
+        onNextClick = { onIntent(HomeOpenSettingsTutorialIntent.NextClicked) },
+        onDismissClick = { onIntent(HomeOpenSettingsTutorialIntent.SkipClicked) },
+        modifier = modifier,
+        canGoBack = uiState.canGoBack,
+        onPreviousClick = { onIntent(HomeOpenSettingsTutorialIntent.PreviousClicked) },
+        settleDelayMs = settleDelayMs,
+    ) {
+        HomeContent(
+            onNavigateToSettings = {
+                onIntent(HomeOpenSettingsTutorialIntent.OpenSettingsClicked)
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

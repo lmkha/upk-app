@@ -2,7 +2,9 @@ package com.example.upk.home.ui.tutorial.opensettings
 
 import androidx.lifecycle.ViewModel
 import com.example.upk.core.domain.tutorial.TutorialSegmentExit
+import com.example.upk.core.domain.tutorial.TutorialSegmentState
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
+import com.example.upk.core.domain.tutorial.TutorialSegmentStepMachine
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
 import com.example.upk.home.ui.tutorial.HomeTutorialTarget
 import dagger.assisted.Assisted
@@ -55,15 +57,14 @@ class HomeOpenSettingsTutorialViewModel @AssistedInject constructor(
         ): HomeOpenSettingsTutorialViewModel
     }
 
+    private val stepMachine = TutorialSegmentStepMachine(
+        steps = HomeOpenSettingsTutorialStep.entries,
+        canGoBackToPreviousSegment = canGoBackToPreviousSegment,
+        stateForStep = {},
+    )
+
     private val _uiState = MutableStateFlow(
-        HomeOpenSettingsTutorialUiState(
-            currentStep = if (startAtLastStep) {
-                HomeOpenSettingsTutorialStep.entries.last()
-            } else {
-                HomeOpenSettingsTutorialStep.OPEN_SETTINGS
-            },
-            canGoBackToPreviousSegment = canGoBackToPreviousSegment,
-        ),
+        stepMachine.initialState(startAtLastStep = startAtLastStep).toUiState(),
     )
     val uiState: StateFlow<HomeOpenSettingsTutorialUiState> = _uiState.asStateFlow()
 
@@ -71,27 +72,31 @@ class HomeOpenSettingsTutorialViewModel @AssistedInject constructor(
         when (intent) {
             HomeOpenSettingsTutorialIntent.OpenSettingsClicked,
             HomeOpenSettingsTutorialIntent.NextClicked,
-            -> emitExit(TutorialSegmentExit.COMPLETED)
-            HomeOpenSettingsTutorialIntent.PreviousClicked -> handlePreviousClicked()
-            HomeOpenSettingsTutorialIntent.SkipClicked -> emitExit(TutorialSegmentExit.SKIPPED)
+            -> updateSegmentState(stepMachine::advance)
+            HomeOpenSettingsTutorialIntent.PreviousClicked -> updateSegmentState(stepMachine::previous)
+            HomeOpenSettingsTutorialIntent.SkipClicked -> updateSegmentState(stepMachine::skip)
         }
     }
 
-    private fun handlePreviousClicked() {
-        val state = _uiState.value
-        if (state.exit != null || state.currentStep == null) return
-        if (state.canGoBackToPreviousSegment) {
-            emitExit(TutorialSegmentExit.PREVIOUS)
-        }
-    }
-
-    private fun emitExit(exit: TutorialSegmentExit) {
-        if (_uiState.value.exit != null) return
-        _uiState.update {
-            it.copy(
-                currentStep = null,
-                exit = exit,
+    private fun updateSegmentState(
+        transform: (TutorialSegmentState<HomeOpenSettingsTutorialStep, Unit>) -> TutorialSegmentState<HomeOpenSettingsTutorialStep, Unit>,
+    ) {
+        _uiState.update { uiState ->
+            val currentSegmentState = TutorialSegmentState(
+                sampleState = Unit,
+                currentStep = uiState.currentStep,
+                currentStepIndex = uiState.currentStepIndex,
+                canGoBackToPreviousSegment = uiState.canGoBackToPreviousSegment,
+                exit = uiState.exit,
             )
+            transform(currentSegmentState).toUiState()
         }
     }
+
+    private fun TutorialSegmentState<HomeOpenSettingsTutorialStep, Unit>.toUiState(): HomeOpenSettingsTutorialUiState =
+        HomeOpenSettingsTutorialUiState(
+            currentStep = currentStep,
+            canGoBackToPreviousSegment = canGoBackToPreviousSegment,
+            exit = exit,
+        )
 }
