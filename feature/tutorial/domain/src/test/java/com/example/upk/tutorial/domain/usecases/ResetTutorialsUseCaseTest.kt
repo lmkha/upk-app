@@ -10,6 +10,9 @@ import org.junit.Test
 
 class ResetTutorialsUseCaseTest {
 
+    private val firstFlow = TutorialFlow(key = "first_flow", version = 1)
+    private val secondFlow = TutorialFlow(key = "second_flow", version = 1)
+
     private lateinit var repository: FakeTutorialRepository
     private lateinit var useCase: ResetTutorialsUseCase
 
@@ -17,8 +20,8 @@ class ResetTutorialsUseCaseTest {
     fun setUp() {
         repository = FakeTutorialRepository(
             initialVersions = mapOf(
-                TutorialFlow.PLAYER_SANDBOX.key to TutorialFlow.PLAYER_SANDBOX.version,
-                TutorialFlow.SOUND_EFFECTS.key to TutorialFlow.SOUND_EFFECTS.version,
+                firstFlow.key to firstFlow.version,
+                secondFlow.key to secondFlow.version,
             ),
         )
         useCase = ResetTutorialsUseCase(repository)
@@ -26,15 +29,15 @@ class ResetTutorialsUseCaseTest {
 
     @Test
     fun `resets only the requested flow when flow is specified`() = runBlocking {
-        useCase(TutorialFlow.PLAYER_SANDBOX)
+        useCase(firstFlow)
 
         assertEquals(1, repository.resetFlowCallCount)
-        assertEquals(TutorialFlow.PLAYER_SANDBOX.key, repository.lastResetFlowKey)
+        assertEquals(firstFlow.key, repository.lastResetFlowKey)
         assertEquals(0, repository.resetAllCallCount)
-        assertEquals(0, repository.observeCompletedVersion(TutorialFlow.PLAYER_SANDBOX.key).first())
+        assertEquals(0, repository.observeCompletedVersion(firstFlow.key).first())
         assertEquals(
-            TutorialFlow.SOUND_EFFECTS.version,
-            repository.observeCompletedVersion(TutorialFlow.SOUND_EFFECTS.key).first(),
+            secondFlow.version,
+            repository.observeCompletedVersion(secondFlow.key).first(),
         )
     }
 
@@ -44,7 +47,7 @@ class ResetTutorialsUseCaseTest {
 
         assertEquals(1, repository.resetAllCallCount)
         assertEquals(0, repository.resetFlowCallCount)
-        assertEquals(0, repository.observeCompletedVersion(TutorialFlow.PLAYER_SANDBOX.key).first())
-        assertEquals(0, repository.observeCompletedVersion(TutorialFlow.SOUND_EFFECTS.key).first())
+        assertEquals(0, repository.observeCompletedVersion(firstFlow.key).first())
+        assertEquals(0, repository.observeCompletedVersion(secondFlow.key).first())
     }
 }

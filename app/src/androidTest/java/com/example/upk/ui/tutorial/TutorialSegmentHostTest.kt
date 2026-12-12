@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.upk.core.analytics.AppAnalyticsEvent
+import com.example.upk.core.domain.tutorial.TutorialSessionKey
+import com.example.upk.core.ui.tutorial.DEFAULT_TUTORIAL_SETTLE_DELAY_MS
+import com.example.upk.core.ui.tutorial.SEGMENT_HANDOFF_SETTLE_DELAY_MS
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
 import org.junit.Assert.assertEquals
@@ -21,16 +24,21 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class TutorialSegmentHostTest {
 
+    private val testFlow = TutorialFlow(key = "test_flow", version = 1)
+
     @get:Rule
     val composeRule = createComposeRule()
 
     private fun createCoordinator(
         segmentStepCounts: List<Int> = listOf(4, 1),
+        segments: List<TutorialSegmentDescriptor> = segmentStepCounts.map {
+            TutorialSegmentDescriptor(stepCount = it)
+        },
         tutorialRepository: FakeTutorialRepository = FakeTutorialRepository(),
         analyticsTracker: FakeAnalyticsTracker = FakeAnalyticsTracker(),
     ): TutorialFlowCoordinatorViewModel = TutorialFlowCoordinatorViewModel(
-        flow = TutorialFlow.SETTINGS_APPEARANCE,
-        segmentStepCounts = segmentStepCounts,
+        flow = testFlow,
+        segments = segments,
         completeTutorialUseCase = CompleteTutorialUseCase(tutorialRepository),
         analyticsTracker = analyticsTracker,
     )
@@ -168,10 +176,10 @@ class TutorialSegmentHostTest {
         assertEquals(1, exitCallCount)
         assertTrue(navigatedRoutes.isEmpty())
         assertEquals(1, tutorialRepository.markCompletedCallCount)
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
+        assertEquals(testFlow.key, tutorialRepository.lastMarkedFlowKey)
         assertEquals(1, analyticsTracker.logEventCallCount)
         assertEquals(
-            AppAnalyticsEvent.TutorialCompleted(flowKey = TutorialFlow.SETTINGS_APPEARANCE.key),
+            AppAnalyticsEvent.TutorialCompleted(flowKey = testFlow.key),
             analyticsTracker.lastLoggedEvent,
         )
     }
@@ -203,10 +211,104 @@ class TutorialSegmentHostTest {
         assertEquals(1, analyticsTracker.logEventCallCount)
         assertEquals(
             AppAnalyticsEvent.TutorialSkipped(
-                flowKey = TutorialFlow.SETTINGS_APPEARANCE.key,
+                flowKey = testFlow.key,
                 stepIndex = 1,
             ),
             analyticsTracker.lastLoggedEvent,
         )
+    }
+
+    // ---------- Shared session state & conditional segments ----------
+
+    @Test
+    fun updatingSessionThroughBindingsExposesValueInSessionSnapshot() {
+        val sampleKey = TutorialSessionKey(name = "preview_theme", defaultValue = "system")
+        val coordinator = createCoordinator()
+
+        composeRule.setContent {
+            MaterialTheme {
+                TutorialSegmentHost(
+                    coordinator = coordinator,
+                    segmentIndex = 0,
+                    segmentRoutes = listOf("segment_0", "segment_1"),
+                    onNavigateToSegment = {},
+                    onExitFlow = {},
+                ) { bindings ->
+                    Column {
+                        Text("session:${bindings.session[sampleKey]}")
+                        Button(onClick = { bindings.onUpdateSession[sampleKey] = "dark" }) {
+                            Text("SaveSession")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("session:system").assertIsDisplayed()
+
+        composeRule.onNodeWithText("SaveSession").performClick()
+
+        composeRule.onNodeWithText("session:dark").assertIsDisplayed()
+    }
+
+    @Test
+    fun skippingDisabledMiddleSegmentNavigatesForwardAndBackwardAcrossThreeSegments() {
+        val coordinator = createCoordinator(
+            segments = listOf(
+                TutorialSegmentDescriptor(stepCount = 2),
+                TutorialSegmentDescriptor(stepCount = 3, isEnabled = { false }),
+                TutorialSegmentDescriptor(stepCount = 1),
+            ),
+        )
+        val navigatedRoutes = mutableListOf<String>()
+
+        setHostContent(
+            coordinator = coordinator,
+            segmentIndex = 0,
+            segmentRoutes = listOf("seg_0", "seg_1", "seg_2"),
+            onNavigateToSegment = { navigatedRoutes.add(it) },
+        )
+
+        composeRule.onNodeWithText("progress:1/3").assertIsDisplayed()
+        composeRule.onNodeWithText("Complete").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("seg_2"), navigatedRoutes)
+    }
+
+    @Test
+    fun exposesInitialAndHandoffSettleDelayThroughBindings() {
+        val coordinator = createCoordinator()
+        var latestBindings: TutorialSegmentBindings? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                TutorialSegmentHost(
+                    coordinator = coordinator,
+                    segmentIndex = 0,
+                    segmentRoutes = listOf("segment_0", "segment_1"),
+                    onNavigateToSegment = {},
+                    onExitFlow = {},
+                ) { bindings ->
+                    latestBindings = bindings
+                    Button(onClick = bindings.onSegmentCompleted) {
+                        Text("Complete")
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(false, latestBindings?.isSegmentTransition)
+            assertEquals(DEFAULT_TUTORIAL_SETTLE_DELAY_MS, latestBindings?.settleDelayMs)
+        }
+
+        composeRule.onNodeWithText("Complete").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(true, latestBindings?.isSegmentTransition)
+            assertEquals(SEGMENT_HANDOFF_SETTLE_DELAY_MS, latestBindings?.settleDelayMs)
+        }
     }
 }

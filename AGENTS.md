@@ -117,6 +117,7 @@ Tool-specific settings: `.claude/settings.json` (Claude Code), `.codex/config.to
 | `commit` | group changes, run affected tests, produce Conventional Commits |
 | `pr` | open a PR to `main` with the standard description via `gh` |
 | `review` | review a diff/branch/PR against the project rules, findings by severity |
+| `score-feature` | score a feature out of 10 across architecture, scalability, reliability, tests, UX/a11y/i18n, DX and observability (`full` or `quick` mode) |
 
 Path-scoped rules in `.claude/rules/` and `.agents/rules/` (Claude Code and Antigravity load them automatically; other tools should read the matching file before editing that area). `.claude/rules/` is the source of truth. `.agents/rules/` holds the same text under Antigravity frontmatter and is generated: edit the `.claude/rules/` file, then run `scripts/sync-agent-rules.sh` (`--check` reports drift without writing). Never edit a rule body under `.agents/rules/` by hand.
 

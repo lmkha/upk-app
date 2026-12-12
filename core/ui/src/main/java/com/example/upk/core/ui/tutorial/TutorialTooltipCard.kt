@@ -22,29 +22,46 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.upk.core.ui.R
 
 @Composable
 internal fun TutorialTooltipCard(
     title: String,
     description: String,
-    nextLabel: String,
     onNextClick: () -> Unit,
     onDismissClick: () -> Unit,
     modifier: Modifier = Modifier,
+    nextLabel: String? = null,
+    isFinalStep: Boolean = false,
     previousLabel: String? = null,
     onPreviousClick: (() -> Unit)? = null,
     progress: TutorialProgress? = null,
-    closeContentDescription: String = "Close tutorial",
+    closeContentDescription: String? = null,
 ) {
     val containerColor = MaterialTheme.colorScheme.primary
     val contentColor = MaterialTheme.colorScheme.onPrimary
+    val resolvedNextLabel = nextLabel ?: stringResource(
+        if (isFinalStep) R.string.tutorial_action_done else R.string.tutorial_action_next,
+    )
+    val resolvedCloseContentDescription =
+        closeContentDescription ?: stringResource(R.string.tutorial_action_close)
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics {
+                isTraversalGroup = true
+                liveRegion = LiveRegionMode.Polite
+            },
         shape = RoundedCornerShape(16.dp),
         color = containerColor,
         contentColor = contentColor,
@@ -64,12 +81,14 @@ internal fun TutorialTooltipCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
                 )
                 IconButton(
                     onClick = onDismissClick,
                     modifier = Modifier.semantics {
-                        contentDescription = closeContentDescription
+                        contentDescription = resolvedCloseContentDescription
                     },
                 ) {
                     Canvas(modifier = Modifier.size(16.dp)) {
@@ -108,10 +127,18 @@ internal fun TutorialTooltipCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (progress != null) {
+                    val progressContentDescription = stringResource(
+                        R.string.tutorial_progress_content_description,
+                        progress.currentStep,
+                        progress.totalSteps,
+                    )
                     Text(
                         text = "${progress.currentStep} / ${progress.totalSteps}",
                         style = MaterialTheme.typography.labelMedium,
                         color = contentColor.copy(alpha = 0.85f),
+                        modifier = Modifier.semantics {
+                            contentDescription = progressContentDescription
+                        },
                     )
                 } else {
                     Spacer(modifier = Modifier)
@@ -144,7 +171,7 @@ internal fun TutorialTooltipCard(
                         ),
                     ) {
                         Text(
-                            text = nextLabel,
+                            text = resolvedNextLabel,
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }

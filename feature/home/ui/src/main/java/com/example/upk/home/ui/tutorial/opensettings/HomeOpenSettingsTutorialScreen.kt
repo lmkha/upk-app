@@ -1,21 +1,18 @@
 package com.example.upk.home.ui.tutorial.opensettings
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.upk.core.domain.tutorial.TutorialSegmentExit
-import com.example.upk.core.ui.tutorial.LocalTutorialOverlayState
-import com.example.upk.core.ui.tutorial.TutorialOverlay
+import com.example.upk.core.ui.R as CoreUiR
+import com.example.upk.core.ui.tutorial.DEFAULT_TUTORIAL_SETTLE_DELAY_MS
 import com.example.upk.core.ui.tutorial.TutorialProgress
+import com.example.upk.core.ui.tutorial.TutorialSegmentEffects
+import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
 import com.example.upk.core.ui.tutorial.TutorialTooltipContent
-import com.example.upk.core.ui.tutorial.rememberTutorialOverlayState
 import com.example.upk.home.ui.HomeContent
 
 @Composable
@@ -29,6 +26,7 @@ fun HomeOpenSettingsTutorialScreen(
     startAtLastStep: Boolean = false,
     onPreviousSegment: () -> Unit = {},
     onStepChanged: (Int) -> Unit = {},
+    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
     viewModel: HomeOpenSettingsTutorialViewModel = hiltViewModel<
         HomeOpenSettingsTutorialViewModel,
         HomeOpenSettingsTutorialViewModel.Factory,
@@ -42,25 +40,15 @@ fun HomeOpenSettingsTutorialScreen(
     ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val currentOnSegmentCompleted by rememberUpdatedState(onSegmentCompleted)
-    val currentOnSkipped by rememberUpdatedState(onSkipped)
-    val currentOnPreviousSegment by rememberUpdatedState(onPreviousSegment)
-    val currentOnStepChanged by rememberUpdatedState(onStepChanged)
 
-    LaunchedEffect(uiState.exit) {
-        when (uiState.exit) {
-            TutorialSegmentExit.COMPLETED -> currentOnSegmentCompleted()
-            TutorialSegmentExit.SKIPPED -> currentOnSkipped()
-            TutorialSegmentExit.PREVIOUS -> currentOnPreviousSegment()
-            null -> Unit
-        }
-    }
-
-    LaunchedEffect(uiState.currentStepIndex) {
-        uiState.currentStepIndex?.let { stepIndex ->
-            currentOnStepChanged(stepIndex)
-        }
-    }
+    TutorialSegmentEffects(
+        exit = uiState.exit,
+        currentStepIndex = uiState.currentStepIndex,
+        onSegmentCompleted = onSegmentCompleted,
+        onSkipped = onSkipped,
+        onPreviousSegment = onPreviousSegment,
+        onStepChanged = onStepChanged,
+    )
 
     HomeOpenSettingsTutorialContent(
         uiState = uiState,
@@ -68,6 +56,7 @@ fun HomeOpenSettingsTutorialScreen(
         modifier = modifier,
         progress = progress,
         isFinalSegment = isFinalSegment,
+        settleDelayMs = settleDelayMs,
     )
 }
 
@@ -78,54 +67,49 @@ internal fun HomeOpenSettingsTutorialContent(
     modifier: Modifier = Modifier,
     progress: TutorialProgress? = null,
     isFinalSegment: Boolean = true,
-    settleDelayMs: Long = 80L,
+    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
 ) {
-    val overlayState = rememberTutorialOverlayState()
-    val step = uiState.currentStep
+    val previousLabel = if (uiState.canGoBack) {
+        stringResource(CoreUiR.string.tutorial_action_previous)
+    } else {
+        null
+    }
 
-    CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
-        Box(modifier = modifier.fillMaxSize()) {
-            HomeContent(
-                onNavigateToSettings = {
-                    onIntent(HomeOpenSettingsTutorialIntent.OpenSettingsClicked)
-                },
-                modifier = Modifier.fillMaxSize(),
+    TutorialSegmentScaffold(
+        currentStep = uiState.currentStep,
+        tooltipContent = { step ->
+            step.toTooltipContent(
+                isFinalSegment = isFinalSegment,
+                progress = progress,
+                previousLabel = previousLabel,
             )
-
-            TutorialOverlay(
-                stepKey = step,
-                targetBoundsInWindow = step?.let { overlayState.boundsFor(it.targetKey) },
-                content = step?.toTooltipContent(
-                    isFinalSegment = isFinalSegment,
-                    progress = progress,
-                    canGoBack = uiState.canGoBack,
-                ),
-                onNextClick = { onIntent(HomeOpenSettingsTutorialIntent.NextClicked) },
-                onDismissClick = { onIntent(HomeOpenSettingsTutorialIntent.SkipClicked) },
-                onPreviousClick = if (uiState.canGoBack) {
-                    { onIntent(HomeOpenSettingsTutorialIntent.PreviousClicked) }
-                } else {
-                    null
-                },
-                settleDelayMs = settleDelayMs,
-            )
-        }
+        },
+        onNextClick = { onIntent(HomeOpenSettingsTutorialIntent.NextClicked) },
+        onDismissClick = { onIntent(HomeOpenSettingsTutorialIntent.SkipClicked) },
+        modifier = modifier,
+        canGoBack = uiState.canGoBack,
+        onPreviousClick = { onIntent(HomeOpenSettingsTutorialIntent.PreviousClicked) },
+        settleDelayMs = settleDelayMs,
+    ) {
+        HomeContent(
+            onNavigateToSettings = {
+                onIntent(HomeOpenSettingsTutorialIntent.OpenSettingsClicked)
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
 private fun HomeOpenSettingsTutorialStep.toTooltipContent(
     isFinalSegment: Boolean,
     progress: TutorialProgress?,
-    canGoBack: Boolean,
-): TutorialTooltipContent {
-    val previousLabel = if (canGoBack) "Previous" else null
-    return when (this) {
-        HomeOpenSettingsTutorialStep.OPEN_SETTINGS -> TutorialTooltipContent(
-            title = "Open Settings",
-            description = "Tap Open Settings anytime to adjust your preferences.",
-            nextLabel = if (isFinalSegment) "Done" else "Next",
-            previousLabel = previousLabel,
-            progress = progress,
-        )
-    }
+    previousLabel: String?,
+): TutorialTooltipContent = when (this) {
+    HomeOpenSettingsTutorialStep.OPEN_SETTINGS -> TutorialTooltipContent(
+        title = "Open Settings",
+        description = "Tap Open Settings anytime to adjust your preferences.",
+        previousLabel = previousLabel,
+        progress = progress,
+        isFinalStep = isFinalSegment,
+    )
 }

@@ -7,6 +7,8 @@ import org.junit.Test
 
 class TutorialSegmentNavigationTest {
 
+    private val testFlow = TutorialFlow(key = "test_flow", version = 1)
+
     // ---------- TutorialFlowGraphConfig validation ----------
 
     @Test
@@ -18,13 +20,13 @@ class TutorialSegmentNavigationTest {
         val stepCounts = listOf(4, 1)
 
         val config = TutorialFlowGraphConfig(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
             segmentRoutes = routes,
             segmentStepCounts = stepCounts,
         )
 
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE, config.flow)
+        assertEquals(testFlow, config.flow)
         assertEquals(Destination.SettingsGraph.AppearanceTutorialGraph, config.graphRoute)
         assertEquals(routes, config.segmentRoutes)
         assertEquals(stepCounts, config.segmentStepCounts)
@@ -33,7 +35,7 @@ class TutorialSegmentNavigationTest {
     @Test(expected = IllegalArgumentException::class)
     fun `empty segmentRoutes throws IllegalArgumentException`() {
         TutorialFlowGraphConfig(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
             segmentRoutes = emptyList(),
             segmentStepCounts = emptyList(),
@@ -43,13 +45,39 @@ class TutorialSegmentNavigationTest {
     @Test(expected = IllegalArgumentException::class)
     fun `mismatched segmentRoutes and segmentStepCounts sizes throws IllegalArgumentException`() {
         TutorialFlowGraphConfig(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
             segmentRoutes = listOf(
                 Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
                 Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
             ),
             segmentStepCounts = listOf(4),
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `non-positive step count throws IllegalArgumentException`() {
+        TutorialFlowGraphConfig(
+            flow = testFlow,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+            segmentRoutes = listOf(
+                Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+                Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+            ),
+            segmentStepCounts = listOf(4, 0),
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `duplicate segment routes throws IllegalArgumentException`() {
+        TutorialFlowGraphConfig(
+            flow = testFlow,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+            segmentRoutes = listOf(
+                Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+                Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+            ),
+            segmentStepCounts = listOf(4, 1),
         )
     }
 
@@ -194,6 +222,50 @@ class TutorialSegmentNavigationTest {
         )
 
         assertEquals(TutorialSegmentNavigationAction.ExitFlow, action)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `mismatched segmentRoutes and segmentConditions sizes throws IllegalArgumentException`() {
+        TutorialFlowGraphConfig(
+            flow = testFlow,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+            segmentRoutes = listOf(
+                Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+                Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+            ),
+            segmentStepCounts = listOf(4, 1),
+            segmentConditions = listOf(AlwaysEnabledTutorialSegmentCondition),
+        )
+    }
+
+    @Test
+    fun `resolves navigation skipping disabled middle segment forward and backward`() {
+        val routes = listOf("seg_0", "seg_1", "seg_2")
+        val forwardState = TutorialFlowUiState(
+            activeSegmentIndex = 2,
+            segmentStepCounts = listOf(3, 4, 2),
+            enabledSegmentIndices = listOf(0, 2),
+        )
+        val backwardState = TutorialFlowUiState(
+            activeSegmentIndex = 0,
+            segmentStepCounts = listOf(3, 4, 2),
+            enabledSegmentIndices = listOf(0, 2),
+            enterAtLastStep = true,
+        )
+
+        val forwardAction = resolveTutorialSegmentNavigation(
+            state = forwardState,
+            segmentIndex = 0,
+            segmentRoutes = routes,
+        )
+        val backwardAction = resolveTutorialSegmentNavigation(
+            state = backwardState,
+            segmentIndex = 2,
+            segmentRoutes = routes,
+        )
+
+        assertEquals(TutorialSegmentNavigationAction.NavigateToSegment("seg_2"), forwardAction)
+        assertEquals(TutorialSegmentNavigationAction.NavigateToSegment("seg_0"), backwardAction)
     }
 
     @Test

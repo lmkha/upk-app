@@ -29,8 +29,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.upk.core.ui.R
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
@@ -44,13 +48,16 @@ fun TutorialOverlay(
     onDismissClick: () -> Unit,
     modifier: Modifier = Modifier,
     onPreviousClick: (() -> Unit)? = null,
+    backBehavior: TutorialBackBehavior = TutorialBackBehavior.STEP_BACK_OR_DISMISS,
+    onRequestScrollToTarget: ((Any) -> Unit)? = null,
     scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f),
     onDisplayed: () -> Unit = {},
-    settleDelayMs: Long = 80L,
+    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
 ) {
     var settledBounds by remember { mutableStateOf<Rect?>(null) }
     var settledContent by remember { mutableStateOf<TutorialTooltipContent?>(null) }
     val currentOnDisplayed by rememberUpdatedState(onDisplayed)
+    val currentOnRequestScrollToTarget by rememberUpdatedState(onRequestScrollToTarget)
 
     LaunchedEffect(stepKey, targetBoundsInWindow, content) {
         if (stepKey == null || content == null) {
@@ -59,6 +66,7 @@ fun TutorialOverlay(
             return@LaunchedEffect
         }
         if (targetBoundsInWindow == null) {
+            currentOnRequestScrollToTarget?.invoke(stepKey)
             // Keep the scrim and previous tooltip mounted while waiting for the next target.
             return@LaunchedEffect
         }
@@ -73,7 +81,13 @@ fun TutorialOverlay(
     val activeBounds = settledBounds ?: return
     val activeContent = settledContent ?: return
 
-    BackHandler(onBack = onDismissClick)
+    BackHandler(
+        onBack = resolveTutorialBackAction(
+            behavior = backBehavior,
+            onPreviousClick = onPreviousClick,
+            onDismissClick = onDismissClick,
+        ),
+    )
 
     var overlayOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     var overlayHeightPx by remember { mutableIntStateOf(0) }
@@ -102,9 +116,12 @@ fun TutorialOverlay(
         label = "tutorialSpotlightCornerRadius",
     )
 
+    val overlayPaneTitle = stringResource(R.string.tutorial_overlay_pane_title)
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .semantics { paneTitle = overlayPaneTitle }
             .onGloballyPositioned { coordinates ->
                 overlayOriginInWindow = coordinates.positionInWindow()
                 overlayHeightPx = coordinates.size.height
@@ -145,13 +162,14 @@ fun TutorialOverlay(
         TutorialTooltipCard(
             title = activeContent.title,
             description = activeContent.description,
-            nextLabel = activeContent.nextLabel,
             onNextClick = onNextClick,
             onDismissClick = onDismissClick,
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .offset { IntOffset(x = 0, y = animatedTooltipTopPx) }
                 .onSizeChanged { tooltipHeightPx = it.height },
+            nextLabel = activeContent.nextLabel,
+            isFinalStep = activeContent.isFinalStep,
             previousLabel = activeContent.previousLabel,
             onPreviousClick = onPreviousClick,
             progress = activeContent.progress,

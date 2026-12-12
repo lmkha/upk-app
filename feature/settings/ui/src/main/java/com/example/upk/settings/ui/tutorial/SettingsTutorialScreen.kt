@@ -1,21 +1,18 @@
 package com.example.upk.settings.ui.tutorial
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.upk.core.domain.tutorial.TutorialSegmentExit
-import com.example.upk.core.ui.tutorial.LocalTutorialOverlayState
-import com.example.upk.core.ui.tutorial.TutorialOverlay
+import com.example.upk.core.ui.R as CoreUiR
+import com.example.upk.core.ui.tutorial.DEFAULT_TUTORIAL_SETTLE_DELAY_MS
 import com.example.upk.core.ui.tutorial.TutorialProgress
+import com.example.upk.core.ui.tutorial.TutorialSegmentEffects
+import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
 import com.example.upk.core.ui.tutorial.TutorialTooltipContent
-import com.example.upk.core.ui.tutorial.rememberTutorialOverlayState
 import com.example.upk.settings.ui.SettingsContent
 
 @Composable
@@ -29,6 +26,7 @@ fun SettingsTutorialScreen(
     startAtLastStep: Boolean = false,
     onPreviousSegment: () -> Unit = {},
     onStepChanged: (Int) -> Unit = {},
+    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
     viewModel: SettingsTutorialViewModel = hiltViewModel<
         SettingsTutorialViewModel,
         SettingsTutorialViewModel.Factory,
@@ -42,25 +40,15 @@ fun SettingsTutorialScreen(
     ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val currentOnSegmentCompleted by rememberUpdatedState(onSegmentCompleted)
-    val currentOnSkipped by rememberUpdatedState(onSkipped)
-    val currentOnPreviousSegment by rememberUpdatedState(onPreviousSegment)
-    val currentOnStepChanged by rememberUpdatedState(onStepChanged)
 
-    LaunchedEffect(uiState.exit) {
-        when (uiState.exit) {
-            TutorialSegmentExit.COMPLETED -> currentOnSegmentCompleted()
-            TutorialSegmentExit.SKIPPED -> currentOnSkipped()
-            TutorialSegmentExit.PREVIOUS -> currentOnPreviousSegment()
-            null -> Unit
-        }
-    }
-
-    LaunchedEffect(uiState.currentStepIndex) {
-        uiState.currentStepIndex?.let { stepIndex ->
-            currentOnStepChanged(stepIndex)
-        }
-    }
+    TutorialSegmentEffects(
+        exit = uiState.exit,
+        currentStepIndex = uiState.currentStepIndex,
+        onSegmentCompleted = onSegmentCompleted,
+        onSkipped = onSkipped,
+        onPreviousSegment = onPreviousSegment,
+        onStepChanged = onStepChanged,
+    )
 
     SettingsTutorialContent(
         uiState = uiState,
@@ -68,6 +56,7 @@ fun SettingsTutorialScreen(
         modifier = modifier,
         progress = progress,
         isFinalSegment = isFinalSegment,
+        settleDelayMs = settleDelayMs,
     )
 }
 
@@ -78,75 +67,67 @@ internal fun SettingsTutorialContent(
     modifier: Modifier = Modifier,
     progress: TutorialProgress? = null,
     isFinalSegment: Boolean = false,
-    settleDelayMs: Long = 80L,
+    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
 ) {
-    val overlayState = rememberTutorialOverlayState()
-    val step = uiState.currentStep
+    val previousLabel = if (uiState.canGoBack) {
+        stringResource(CoreUiR.string.tutorial_action_previous)
+    } else {
+        null
+    }
 
-    CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
-        Box(modifier = modifier.fillMaxSize()) {
-            SettingsContent(
-                uiState = uiState.sampleState,
-                onIntent = { onIntent(SettingsTutorialIntent.SettingsAction(it)) },
-                onBackClick = { onIntent(SettingsTutorialIntent.BackClicked) },
-                modifier = Modifier.fillMaxSize(),
+    TutorialSegmentScaffold(
+        currentStep = uiState.currentStep,
+        tooltipContent = { step ->
+            step.toTooltipContent(
+                isFinalSegment = isFinalSegment,
+                progress = progress,
+                previousLabel = previousLabel,
             )
-
-            TutorialOverlay(
-                stepKey = step,
-                targetBoundsInWindow = step?.let { overlayState.boundsFor(it.targetKey) },
-                content = step?.toTooltipContent(
-                    isFinalSegment = isFinalSegment,
-                    progress = progress,
-                    canGoBack = uiState.canGoBack,
-                ),
-                onNextClick = { onIntent(SettingsTutorialIntent.NextClicked) },
-                onDismissClick = { onIntent(SettingsTutorialIntent.SkipClicked) },
-                onPreviousClick = if (uiState.canGoBack) {
-                    { onIntent(SettingsTutorialIntent.PreviousClicked) }
-                } else {
-                    null
-                },
-                settleDelayMs = settleDelayMs,
-            )
-        }
+        },
+        onNextClick = { onIntent(SettingsTutorialIntent.NextClicked) },
+        onDismissClick = { onIntent(SettingsTutorialIntent.SkipClicked) },
+        modifier = modifier,
+        canGoBack = uiState.canGoBack,
+        onPreviousClick = { onIntent(SettingsTutorialIntent.PreviousClicked) },
+        settleDelayMs = settleDelayMs,
+    ) {
+        SettingsContent(
+            uiState = uiState.sampleState,
+            onIntent = { onIntent(SettingsTutorialIntent.SettingsAction(it)) },
+            onBackClick = { onIntent(SettingsTutorialIntent.BackClicked) },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
 private fun SettingsTutorialStep.toTooltipContent(
     isFinalSegment: Boolean,
     progress: TutorialProgress?,
-    canGoBack: Boolean,
-): TutorialTooltipContent {
-    val previousLabel = if (canGoBack) "Previous" else null
-    return when (this) {
-        SettingsTutorialStep.SELECT_DARK -> TutorialTooltipContent(
-            title = "Try Dark mode",
-            description = "Tap Dark to preview a darker theme that is easier on your eyes in low light.",
-            nextLabel = "Next",
-            previousLabel = previousLabel,
-            progress = progress,
-        )
-        SettingsTutorialStep.SELECT_LIGHT -> TutorialTooltipContent(
-            title = "Try Light mode",
-            description = "Tap Light to switch to a bright appearance.",
-            nextLabel = "Next",
-            previousLabel = previousLabel,
-            progress = progress,
-        )
-        SettingsTutorialStep.SELECT_SYSTEM -> TutorialTooltipContent(
-            title = "Match your device",
-            description = "Tap System to follow your device theme automatically.",
-            nextLabel = "Next",
-            previousLabel = previousLabel,
-            progress = progress,
-        )
-        SettingsTutorialStep.TAP_BACK -> TutorialTooltipContent(
-            title = "Return to Home",
-            description = "Tap Back in the top-left corner to go back to the Home screen.",
-            nextLabel = if (isFinalSegment) "Done" else "Next",
-            previousLabel = previousLabel,
-            progress = progress,
-        )
-    }
+    previousLabel: String?,
+): TutorialTooltipContent = when (this) {
+    SettingsTutorialStep.SELECT_DARK -> TutorialTooltipContent(
+        title = "Try Dark mode",
+        description = "Tap Dark to preview a darker theme that is easier on your eyes in low light.",
+        previousLabel = previousLabel,
+        progress = progress,
+    )
+    SettingsTutorialStep.SELECT_LIGHT -> TutorialTooltipContent(
+        title = "Try Light mode",
+        description = "Tap Light to switch to a bright appearance.",
+        previousLabel = previousLabel,
+        progress = progress,
+    )
+    SettingsTutorialStep.SELECT_SYSTEM -> TutorialTooltipContent(
+        title = "Match your device",
+        description = "Tap System to follow your device theme automatically.",
+        previousLabel = previousLabel,
+        progress = progress,
+    )
+    SettingsTutorialStep.TAP_BACK -> TutorialTooltipContent(
+        title = "Return to Home",
+        description = "Tap Back in the top-left corner to go back to the Home screen.",
+        previousLabel = previousLabel,
+        progress = progress,
+        isFinalStep = isFinalSegment,
+    )
 }

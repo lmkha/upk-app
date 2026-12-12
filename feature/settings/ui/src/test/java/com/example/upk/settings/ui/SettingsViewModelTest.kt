@@ -3,7 +3,7 @@ package com.example.upk.settings.ui
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.settings.domain.usecases.GetThemeModeUseCase
 import com.example.upk.settings.domain.usecases.UpdateThemeModeUseCase
-import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.settings.ui.tutorial.SettingsTutorialFlows
 import com.example.upk.tutorial.domain.usecases.ObserveTutorialCompletedUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flow
@@ -30,7 +30,7 @@ class SettingsViewModelTest {
         repository = FakeSettingsRepository()
         tutorialRepository = FakeTutorialRepository(
             initialVersions = mapOf(
-                TutorialFlow.SETTINGS_APPEARANCE.key to TutorialFlow.SETTINGS_APPEARANCE.version,
+                SettingsTutorialFlows.Appearance.key to SettingsTutorialFlows.Appearance.version,
             ),
         )
         analyticsTracker = FakeAnalyticsTracker()
