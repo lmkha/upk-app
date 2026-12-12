@@ -7,4 +7,6 @@ data class TutorialTooltipContent(
     val closeContentDescription: String = "Close tutorial",
     val touchMode: TutorialTouchMode = TutorialTouchMode.PASS_THROUGH_TARGET,
     val cutoutShape: SpotlightShape = SpotlightShape.RoundedRect(),
+    val previousLabel: String? = null,
+    val progress: TutorialProgress? = null,
 )

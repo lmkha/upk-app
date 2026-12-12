@@ -30,3 +30,6 @@ GEMINI.local.md
 build-logic/gradlew
 build-logic/gradlew.bat
 build-logic/gradle/
+
+# Local work tracking (plans, task status, bug notes)
+/.work/

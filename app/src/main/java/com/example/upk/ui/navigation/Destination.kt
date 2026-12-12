@@ -17,9 +17,12 @@ sealed interface Destination {
         data object Settings : Destination
 
         @Serializable
-        data object AppearanceTutorial : Destination
+        data object AppearanceTutorialGraph : Destination {
+            @Serializable
+            data object SettingsStep : Destination
 
-        @Serializable
-        data object AppearanceHomeTutorial : Destination
+            @Serializable
+            data object HomeStep : Destination
+        }
     }
 }

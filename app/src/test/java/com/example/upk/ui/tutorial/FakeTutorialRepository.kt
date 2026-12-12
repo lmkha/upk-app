@@ -1,6 +1,7 @@
-package com.example.upk.home.ui
+package com.example.upk.ui.tutorial
 
 import com.example.upk.tutorial.domain.repository.TutorialRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -15,6 +16,7 @@ class FakeTutorialRepository(
 
     var observeError: Throwable? = null
     var markCompletedError: Throwable? = null
+    var markCompletedGate: CompletableDeferred<Unit>? = null
 
     var markCompletedCallCount: Int = 0
         private set
@@ -34,6 +36,7 @@ class FakeTutorialRepository(
         markCompletedCallCount++
         lastMarkedFlowKey = flowKey
         lastMarkedVersion = version
+        markCompletedGate?.await()
         markCompletedError?.let { throw it }
         completedVersions.update { it + (flowKey to version) }
     }

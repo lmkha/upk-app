@@ -7,11 +7,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.upk.settings.ui.FakeTutorialRepository
-import com.example.upk.tutorial.domain.models.TutorialFlow
-import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
+import com.example.upk.core.ui.tutorial.TutorialProgress
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,25 +19,31 @@ class SettingsTutorialScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private lateinit var tutorialRepository: FakeTutorialRepository
-
-    @Before
-    fun setUp() {
-        tutorialRepository = FakeTutorialRepository()
-    }
-
     private fun setContent(
-        onContinueToHome: () -> Unit = {},
+        startAtLastStep: Boolean = false,
+        canGoBackToPreviousSegment: Boolean = false,
+        progress: TutorialProgress? = null,
+        isFinalSegment: Boolean = false,
+        onSegmentCompleted: () -> Unit = {},
         onSkipped: () -> Unit = {},
+        onPreviousSegment: () -> Unit = {},
+        onStepChanged: (Int) -> Unit = {},
     ) {
         val viewModel = SettingsTutorialViewModel(
-            completeTutorialUseCase = CompleteTutorialUseCase(tutorialRepository),
+            startAtLastStep = startAtLastStep,
+            canGoBackToPreviousSegment = canGoBackToPreviousSegment,
         )
         composeRule.setContent {
             MaterialTheme {
                 SettingsTutorialScreen(
-                    onContinueToHome = onContinueToHome,
+                    onSegmentCompleted = onSegmentCompleted,
                     onSkipped = onSkipped,
+                    progress = progress,
+                    isFinalSegment = isFinalSegment,
+                    canGoBackToPreviousSegment = canGoBackToPreviousSegment,
+                    startAtLastStep = startAtLastStep,
+                    onPreviousSegment = onPreviousSegment,
+                    onStepChanged = onStepChanged,
                     viewModel = viewModel,
                 )
             }
@@ -48,9 +51,13 @@ class SettingsTutorialScreenTest {
     }
 
     @Test
-    fun completingFourStepsInvokesOnContinueToHomeWithoutPersistingYet() {
-        var continueCount = 0
-        setContent(onContinueToHome = { continueCount++ })
+    fun completingFourStepsInvokesOnSegmentCompleted() {
+        var completedCount = 0
+        val reportedSteps = mutableListOf<Int>()
+        setContent(
+            onSegmentCompleted = { completedCount++ },
+            onStepChanged = { reportedSteps.add(it) },
+        )
 
         composeRule.onNodeWithText("Try Dark mode").assertIsDisplayed()
         composeRule.onNodeWithText("Next").performClick()
@@ -65,13 +72,27 @@ class SettingsTutorialScreenTest {
         composeRule.onNodeWithText("Back").performClick()
 
         composeRule.runOnIdle {
-            assertEquals(1, continueCount)
-            assertEquals(0, tutorialRepository.markCompletedCallCount)
+            assertEquals(1, completedCount)
+            assertEquals(listOf(0, 1, 2, 3), reportedSteps)
         }
     }
 
     @Test
-    fun clickingCloseSkipsTutorialAndPersistsCompletion() {
+    fun clickingPreviousMovesBackToPreviousStep() {
+        setContent()
+
+        composeRule.onNodeWithText("Try Dark mode").assertIsDisplayed()
+        composeRule.onNodeWithText("Next").performClick()
+
+        composeRule.onNodeWithText("Try Light mode").assertIsDisplayed()
+        composeRule.onNodeWithText("Previous").assertIsDisplayed()
+        composeRule.onNodeWithText("Previous").performClick()
+
+        composeRule.onNodeWithText("Try Dark mode").assertIsDisplayed()
+    }
+
+    @Test
+    fun clickingCloseInvokesOnSkipped() {
         var skippedCount = 0
         setContent(onSkipped = { skippedCount++ })
 
@@ -80,8 +101,19 @@ class SettingsTutorialScreenTest {
 
         composeRule.runOnIdle {
             assertEquals(1, skippedCount)
-            assertEquals(1, tutorialRepository.markCompletedCallCount)
-            assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
         }
+    }
+
+    @Test
+    fun finalStepDisplaysProgressAndDoneLabelWhenIsFinalSegmentIsTrue() {
+        setContent(
+            startAtLastStep = true,
+            progress = TutorialProgress(currentStep = 4, totalSteps = 4),
+            isFinalSegment = true,
+        )
+
+        composeRule.onNodeWithText("Return to Home").assertIsDisplayed()
+        composeRule.onNodeWithText("4 / 4").assertIsDisplayed()
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
     }
 }

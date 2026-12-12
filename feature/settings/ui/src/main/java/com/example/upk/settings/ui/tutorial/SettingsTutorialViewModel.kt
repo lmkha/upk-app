@@ -1,39 +1,31 @@
 package com.example.upk.settings.ui.tutorial
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import com.example.upk.core.domain.tutorial.TutorialSegmentExit
+import com.example.upk.core.domain.tutorial.TutorialSegmentStep
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.settings.ui.SettingsIntent
 import com.example.upk.settings.ui.SettingsUiState
-import com.example.upk.tutorial.domain.models.TutorialFlow
-import com.example.upk.tutorial.domain.models.TutorialStep
-import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 enum class SettingsTutorialStep(
     override val targetKey: TutorialTargetKey,
-) : TutorialStep {
+) : TutorialSegmentStep {
     SELECT_DARK(SettingsTutorialTarget.DARK_OPTION),
     SELECT_LIGHT(SettingsTutorialTarget.LIGHT_OPTION),
     SELECT_SYSTEM(SettingsTutorialTarget.SYSTEM_OPTION),
     TAP_BACK(SettingsTutorialTarget.BACK_BUTTON),
-    ;
-
-    override val flow: TutorialFlow = TutorialFlow.SETTINGS_APPEARANCE
 }
 
-enum class SettingsTutorialExit {
-    CONTINUE_TO_HOME,
-    SKIPPED,
-}
+val SETTINGS_TUTORIAL_STEP_COUNT: Int = SettingsTutorialStep.entries.size
 
 data class SettingsTutorialUiState(
     val sampleState: SettingsUiState = SettingsUiState(
@@ -41,22 +33,48 @@ data class SettingsTutorialUiState(
         isLoading = false,
     ),
     val currentStep: SettingsTutorialStep? = SettingsTutorialStep.SELECT_DARK,
-    val exit: SettingsTutorialExit? = null,
-)
+    val canGoBackToPreviousSegment: Boolean = false,
+    val exit: TutorialSegmentExit? = null,
+) {
+    val currentStepIndex: Int?
+        get() = currentStep?.ordinal
+
+    val canGoBack: Boolean
+        get() = currentStep != null && (currentStep.ordinal > 0 || canGoBackToPreviousSegment)
+}
 
 sealed interface SettingsTutorialIntent {
     data class SettingsAction(val intent: SettingsIntent) : SettingsTutorialIntent
     data object BackClicked : SettingsTutorialIntent
     data object NextClicked : SettingsTutorialIntent
+    data object PreviousClicked : SettingsTutorialIntent
     data object SkipClicked : SettingsTutorialIntent
 }
 
-@HiltViewModel
-class SettingsTutorialViewModel @Inject constructor(
-    private val completeTutorialUseCase: CompleteTutorialUseCase,
+@HiltViewModel(assistedFactory = SettingsTutorialViewModel.Factory::class)
+class SettingsTutorialViewModel @AssistedInject constructor(
+    @Assisted("startAtLastStep") startAtLastStep: Boolean,
+    @Assisted("canGoBackToPreviousSegment") canGoBackToPreviousSegment: Boolean,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SettingsTutorialUiState())
+    @AssistedFactory
+    interface Factory {
+        fun create(
+            @Assisted("startAtLastStep") startAtLastStep: Boolean,
+            @Assisted("canGoBackToPreviousSegment") canGoBackToPreviousSegment: Boolean,
+        ): SettingsTutorialViewModel
+    }
+
+    private val _uiState = MutableStateFlow(
+        SettingsTutorialUiState(
+            currentStep = if (startAtLastStep) {
+                SettingsTutorialStep.entries.last()
+            } else {
+                SettingsTutorialStep.SELECT_DARK
+            },
+            canGoBackToPreviousSegment = canGoBackToPreviousSegment,
+        ),
+    )
     val uiState: StateFlow<SettingsTutorialUiState> = _uiState.asStateFlow()
 
     fun onIntent(intent: SettingsTutorialIntent) {
@@ -64,7 +82,8 @@ class SettingsTutorialViewModel @Inject constructor(
             is SettingsTutorialIntent.SettingsAction -> handleSettingsAction(intent.intent)
             SettingsTutorialIntent.BackClicked -> handleBackClicked()
             SettingsTutorialIntent.NextClicked -> handleNextClicked()
-            SettingsTutorialIntent.SkipClicked -> skipAndPersist()
+            SettingsTutorialIntent.PreviousClicked -> handlePreviousClicked()
+            SettingsTutorialIntent.SkipClicked -> emitExit(TutorialSegmentExit.SKIPPED)
         }
     }
 
@@ -113,6 +132,42 @@ class SettingsTutorialViewModel @Inject constructor(
         }
     }
 
+    private fun handlePreviousClicked() {
+        if (_uiState.value.exit != null) return
+        val currentStep = _uiState.value.currentStep ?: return
+        when (currentStep) {
+            SettingsTutorialStep.TAP_BACK -> stepBackTo(
+                step = SettingsTutorialStep.SELECT_SYSTEM,
+                themeMode = ThemeMode.LIGHT,
+            )
+            SettingsTutorialStep.SELECT_SYSTEM -> stepBackTo(
+                step = SettingsTutorialStep.SELECT_LIGHT,
+                themeMode = ThemeMode.DARK,
+            )
+            SettingsTutorialStep.SELECT_LIGHT -> stepBackTo(
+                step = SettingsTutorialStep.SELECT_DARK,
+                themeMode = ThemeMode.SYSTEM,
+            )
+            SettingsTutorialStep.SELECT_DARK -> {
+                if (_uiState.value.canGoBackToPreviousSegment) {
+                    emitExit(TutorialSegmentExit.PREVIOUS)
+                }
+            }
+        }
+    }
+
+    private fun stepBackTo(
+        step: SettingsTutorialStep,
+        themeMode: ThemeMode,
+    ) {
+        _uiState.update { state ->
+            state.copy(
+                sampleState = state.sampleState.copy(themeMode = themeMode),
+                currentStep = step,
+            )
+        }
+    }
+
     private fun advance(step: SettingsTutorialStep) {
         val nextStep = when (step) {
             SettingsTutorialStep.SELECT_DARK -> SettingsTutorialStep.SELECT_LIGHT
@@ -121,38 +176,19 @@ class SettingsTutorialViewModel @Inject constructor(
             SettingsTutorialStep.TAP_BACK -> null
         }
         if (nextStep == null) {
-            continueToHome()
+            emitExit(TutorialSegmentExit.COMPLETED)
         } else {
             _uiState.update { it.copy(currentStep = nextStep) }
         }
     }
 
-    private fun continueToHome() {
+    private fun emitExit(exit: TutorialSegmentExit) {
         if (_uiState.value.exit != null) return
         _uiState.update {
             it.copy(
                 currentStep = null,
-                exit = SettingsTutorialExit.CONTINUE_TO_HOME,
+                exit = exit,
             )
-        }
-    }
-
-    private fun skipAndPersist() {
-        if (_uiState.value.exit != null) return
-        _uiState.update {
-            it.copy(
-                currentStep = null,
-                exit = SettingsTutorialExit.SKIPPED,
-            )
-        }
-        viewModelScope.launch {
-            try {
-                completeTutorialUseCase(SettingsTutorialStep.SELECT_DARK.flow)
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (_: Exception) {
-                // Keep tutorial dismissed even if persistence fails.
-            }
         }
     }
 }
