@@ -34,6 +34,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
                 onPreviousSegment = bindings.onPreviousSegment,
                 onStepChanged = bindings.onStepChanged,
                 settleDelayMs = bindings.settleDelayMs,
+                animateInitialReveal = bindings.animateInitialReveal,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -51,6 +52,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
                 onPreviousSegment = bindings.onPreviousSegment,
                 onStepChanged = bindings.onStepChanged,
                 settleDelayMs = bindings.settleDelayMs,
+                animateInitialReveal = bindings.animateInitialReveal,
                 modifier = Modifier.fillMaxSize(),
             )
         }

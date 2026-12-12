@@ -12,6 +12,7 @@ import androidx.navigation.NavHostController
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
 import com.example.upk.core.ui.tutorial.TutorialProgress
+import com.example.upk.core.ui.tutorial.resolveTutorialAnimateInitialReveal
 import com.example.upk.core.ui.tutorial.resolveTutorialSettleDelayMs
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
@@ -74,6 +75,9 @@ internal data class TutorialSegmentBindings(
 ) {
     val settleDelayMs: Long
         get() = resolveTutorialSettleDelayMs(isSegmentTransition)
+
+    val animateInitialReveal: Boolean
+        get() = resolveTutorialAnimateInitialReveal(isSegmentTransition)
 }
 
 internal sealed interface TutorialSegmentNavigationAction<out T : Any> {

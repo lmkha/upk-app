@@ -50,9 +50,8 @@ Do **not** mix `if (isTutorial)` flags into production ViewModels. Instead:
 
 ```text
 XxxTutorialScreen
- ├── TutorialSegmentEffects(...)                  // dispatches exit & step index changes
  └── XxxTutorialContent(...)
-      └── TutorialSegmentScaffold(...)            // provides LocalTutorialOverlayState + BringIntoView
+      └── TutorialSegmentScaffold(...)            // gates TutorialSegmentEffects until exit reveal finishes + LocalTutorialOverlayState + BringIntoView
            └── Box
                 ├── XxxContent(...)               // registers bounds & BringIntoViewRequester via tutorialTarget(key)
                 └── TutorialOverlay(...)          // reads overlayState.boundsFor(activeKey)
@@ -73,11 +72,11 @@ XxxTutorialScreen
 | `TutorialSessionKey.kt` (`:core:domain`) | Typed reference-equality key (`TutorialSessionKey<T>`) and immutable `TutorialSessionSnapshot` for shared flow state |
 | `TutorialProgress.kt` | One-based global step progress (`currentStep`, `totalSteps`) with invariant checks |
 | `TutorialBackBehavior.kt` | Configures system Back presses on `TutorialOverlay`: `STEP_BACK_OR_DISMISS` (default) or `ALWAYS_DISMISS` |
-| `TutorialOverlayTiming.kt` | Exports `DEFAULT_TUTORIAL_SETTLE_DELAY_MS` (`80L`), `SEGMENT_HANDOFF_SETTLE_DELAY_MS` (`0L`), and `resolveTutorialSettleDelayMs(isSegmentTransition)` |
+| `TutorialOverlayTiming.kt` | Exports `DEFAULT_TUTORIAL_SETTLE_DELAY_MS` (`80L`), `SEGMENT_HANDOFF_SETTLE_DELAY_MS` (`80L`), `DEFAULT_TUTORIAL_REVEAL_DURATION_MS` (`360`), `DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS` (`260`), `resolveTutorialSettleDelayMs(isSegmentTransition)`, and `resolveTutorialAnimateInitialReveal(isSegmentTransition)` |
 | `TutorialOverlayState.kt` | Holds registered target bounds and `BringIntoViewRequester` instances, `rememberTutorialOverlayState()`, `bringIntoView(targetKey)`, `LocalTutorialOverlayState` |
 | `TutorialTargetModifier.kt` | `Modifier.tutorialTarget(targetKey, enabled)` — attaches `BringIntoViewRequester`, reports `boundsInWindow()`, and cleans up on dispose |
-| `TutorialSegmentScaffold.kt` | Exports `TutorialSegmentEffects` and `TutorialSegmentScaffold`, removing boilerplate (`LaunchedEffect`, `LocalTutorialOverlayState`, automatic `bringIntoView`, `Box`, `TutorialOverlay`) |
-| `TutorialOverlay.kt` | Orchestrates scrim, touch blocker, tap hint, tooltip auto-placement, `BackHandler` (`backBehavior`), `onRequestScrollToTarget`, TalkBack `paneTitle`, and `settleDelayMs` |
+| `TutorialSegmentScaffold.kt` | Exports `TutorialSegmentEffects` and `TutorialSegmentScaffold`, gating `exit` dispatch until `TutorialOverlay`'s reverse iris-out finishes and centralizing `LocalTutorialOverlayState`, automatic `bringIntoView`, `Box`, and `TutorialOverlay` |
+| `TutorialOverlay.kt` | Orchestrates 4-corner iris-in initial reveal (`animateInitialReveal`, `360ms`), reverse iris-out exit reveal (`animateExitReveal`, `260ms`, `onExitAnimationFinished`, staggered tooltip/hint, reduced-motion snap), scrim, touch blocker, tap hint, tooltip auto-placement, `BackHandler` (`backBehavior`), `onRequestScrollToTarget`, TalkBack `paneTitle`, and `settleDelayMs` |
 | `TutorialTooltipContent.kt` | UI model for a step (`title`, `description`, nullable `nextLabel`, nullable `closeContentDescription`, `touchMode`, `cutoutShape`, `previousLabel`, `progress`, `isFinalStep`) |
 | `SpotlightShape.kt` | `SpotlightShape.RoundedRect(cornerRadius)` or `SpotlightShape.Circle` |
 | `TutorialTouchMode.kt` | `PASS_THROUGH_TARGET` (user can tap the highlighted control) or `INTERCEPT_ALL` (tooltip-only step) |
@@ -273,7 +272,7 @@ class PlayerTutorialViewModel @AssistedInject constructor(
 - **No default parameter values on `@AssistedInject` constructors:** Kotlin generates a synthetic overloaded constructor when default values are present, which causes Hilt KSP (`@HiltViewModel`) compilation to fail. Use named `@Assisted("...")` qualifiers without defaults.
 - **Deterministic step progression & rollback:** Because `TutorialSegmentStepMachine` derives `sampleState` from `sampleStateForStep(step)` on initialization (`startAtLastStep`), `advance`, and `previous`, jumping forward, stepping backward, or entering a previous segment at its last step always produces matching sample UI.
 
-2. **Build `XxxTutorialScreen`** using `TutorialSegmentEffects`, `TutorialSegmentScaffold`, `DEFAULT_TUTORIAL_SETTLE_DELAY_MS`, and `:core:ui` navigation string resources (reference: `SettingsTutorialScreen.kt`):
+2. **Build `XxxTutorialScreen`** using `TutorialSegmentScaffold`, `DEFAULT_TUTORIAL_SETTLE_DELAY_MS`, `animateInitialReveal`, and `:core:ui` navigation string resources (reference: `SettingsTutorialScreen.kt`):
 
 ```kotlin
 @Composable
@@ -288,6 +287,7 @@ fun PlayerTutorialScreen(
     onPreviousSegment: () -> Unit = {},
     onStepChanged: (Int) -> Unit = {},
     settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+    animateInitialReveal: Boolean = true,
     viewModel: PlayerTutorialViewModel = hiltViewModel<
         PlayerTutorialViewModel,
         PlayerTutorialViewModel.Factory,
@@ -302,15 +302,6 @@ fun PlayerTutorialScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    TutorialSegmentEffects(
-        exit = uiState.exit,
-        currentStepIndex = uiState.currentStepIndex,
-        onSegmentCompleted = onSegmentCompleted,
-        onSkipped = onSkipped,
-        onPreviousSegment = onPreviousSegment,
-        onStepChanged = onStepChanged,
-    )
-
     PlayerTutorialContent(
         uiState = uiState,
         onIntent = viewModel::onIntent,
@@ -318,6 +309,11 @@ fun PlayerTutorialScreen(
         progress = progress,
         isFinalSegment = isFinalSegment,
         settleDelayMs = settleDelayMs,
+        animateInitialReveal = animateInitialReveal,
+        onSegmentCompleted = onSegmentCompleted,
+        onSkipped = onSkipped,
+        onPreviousSegment = onPreviousSegment,
+        onStepChanged = onStepChanged,
     )
 }
 
@@ -329,6 +325,11 @@ internal fun PlayerTutorialContent(
     progress: TutorialProgress? = null,
     isFinalSegment: Boolean = true,
     settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+    animateInitialReveal: Boolean = true,
+    onSegmentCompleted: () -> Unit = {},
+    onSkipped: () -> Unit = {},
+    onPreviousSegment: () -> Unit = {},
+    onStepChanged: (Int) -> Unit = {},
 ) {
     val previousLabel = if (uiState.canGoBack) {
         stringResource(CoreUiR.string.tutorial_action_previous)
@@ -351,6 +352,13 @@ internal fun PlayerTutorialContent(
         canGoBack = uiState.canGoBack,
         onPreviousClick = { onIntent(PlayerTutorialIntent.PreviousClicked) },
         settleDelayMs = settleDelayMs,
+        animateInitialReveal = animateInitialReveal,
+        exit = uiState.exit,
+        currentStepIndex = uiState.currentStepIndex,
+        onSegmentCompleted = onSegmentCompleted,
+        onSkipped = onSkipped,
+        onPreviousSegment = onPreviousSegment,
+        onStepChanged = onStepChanged,
     ) {
         PlayerContent(
             uiState = uiState.sampleState,
@@ -392,6 +400,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
                 onPreviousSegment = bindings.onPreviousSegment,
                 onStepChanged = bindings.onStepChanged,
                 settleDelayMs = bindings.settleDelayMs,
+                animateInitialReveal = bindings.animateInitialReveal,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -409,6 +418,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
                 onPreviousSegment = bindings.onPreviousSegment,
                 onStepChanged = bindings.onStepChanged,
                 settleDelayMs = bindings.settleDelayMs,
+                animateInitialReveal = bindings.animateInitialReveal,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -423,7 +433,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
 
 4. **What `tutorialFlowGraph` + `TutorialSegmentHost` handle automatically:**
    - Derives `startDestination` from the first enabled segment and assigns sequential `segmentIndex` values by declaration order.
-   - Configures smooth transitions: `150ms` `fadeIn`/`fadeOut` when entering or exiting the tutorial graph, and `120ms` `fadeIn` over `ExitTransition.KeepUntilTransitionsFinished` for in-flow segment handoffs paired with `bindings.settleDelayMs` (`0L` after handoff, `80L` on initial entry).
+   - Configures smooth transitions: `150ms` `fadeIn`/`fadeOut` when entering or exiting the tutorial graph, and `120ms` `fadeIn` over `ExitTransition.KeepUntilTransitionsFinished` for in-flow segment handoffs paired with `bindings.settleDelayMs` (`80L` so the incoming screen finishes cross-fading before its iris-in starts) and `bindings.animateInitialReveal` (`true` on every segment so each segment plays the 4-corner iris-in over `DEFAULT_TUTORIAL_REVEAL_DURATION_MS = 360ms` after the outgoing segment completes its reverse iris-out over `DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS = 260ms`, and snapped immediately when reduced motion is enabled).
    - Scopes `TutorialFlowCoordinatorViewModel` to `navController.getBackStackEntry(config.graphRoute)`, navigates between enabled segments via `resolveTutorialSegmentNavigation`, and calls `navController.popBackStack(route = config.graphRoute, inclusive = true)` only once `isFlowExited == true`.
 5. **Attach the tutorial graph to its parent feature graph** in `app/.../ui/navigation/graphs/<Feature>Graph.kt` (e.g., calling `appearanceTutorialGraph(navController = navController)` inside `settingsGraph`).
 6. **Auto-launch first-time users** by observing `ObserveTutorialCompletedUseCase(<Feature>TutorialFlows.Xxx)` at the entry screen and navigating to `Destination.<Feature>Graph.<Flow>TutorialGraph`.
@@ -440,9 +450,9 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
     - Name each secondary feature's segment by its **own capability**, rather than by the calling flow (e.g., `home.ui.tutorial.opensettings.HomeOpenSettingsTutorialScreen`, not a flow-coupled `tutorial/appearance/` package), reusing that screen's shared `XxxTutorialTarget` enum.
     - Keep secondary `:feature:*:ui` modules free of `:feature:tutorial:domain`; segments depend only on `:core:ui` (and `:core:domain` via `api`).
     - Wire all segments inside `app/.../ui/navigation/graphs/tutorial/<Flow>TutorialGraph.kt` using the `tutorialFlowGraph` DSL, `TutorialSegmentHost`, and graph-scoped `TutorialFlowCoordinatorViewModel`.
-    - Keep `TutorialOverlay` local to each segment screen rather than lifting a global overlay above `NavHost` in `:app`; forward `bindings.settleDelayMs` (`0L` on segment handoffs) to avoid scrim flash.
+    - Keep `TutorialOverlay` local to each segment screen rather than lifting a global overlay above `NavHost` in `:app`; route `exit` and `currentStepIndex` through `TutorialSegmentScaffold` (instead of a separate `TutorialSegmentEffects` call) so the outgoing segment plays its reverse iris-out before navigating, and forward `bindings.settleDelayMs` (`80L`) and `bindings.animateInitialReveal` (`true`) so each segment sweeps cleanly in and out without scrim flash.
 - **Deterministic step snapshots (`TutorialSegmentStepMachine`):** Prefer `sampleStateForStep(step)` over manual backward `copy(...)` rollbacks so `PreviousClicked` and `startAtLastStep = true` stay consistent.
-- **Shared boilerplate (`TutorialSegmentScaffold`):** Always use `TutorialSegmentEffects` and `TutorialSegmentScaffold` rather than duplicating `rememberUpdatedState` + `LaunchedEffect` + `LocalTutorialOverlayState` + `Box` in every segment screen.
+- **Shared boilerplate (`TutorialSegmentScaffold`):** Always pass `exit`, `currentStepIndex`, and segment callbacks directly into `TutorialSegmentScaffold` (which hosts and gates `TutorialSegmentEffects`) rather than calling `TutorialSegmentEffects` separately or duplicating `rememberUpdatedState` + `LaunchedEffect` + `LocalTutorialOverlayState` + `Box` in every segment screen.
 - **Scroll-to-target:** `Modifier.tutorialTarget` automatically triggers `BringIntoViewRequester` when `TutorialSegmentScaffold` advances `currentStep`; for lazy/custom scrollable containers where an item is not yet composed (`targetBoundsInWindow == null`), pass `onRequestScrollToTarget` to scroll the container before bounds settle.
 - **System Back button (`TutorialBackBehavior`):** Defaults to `TutorialBackBehavior.STEP_BACK_OR_DISMISS` (calls `onPreviousClick` when available, otherwise `onDismissClick`); set `TutorialBackBehavior.ALWAYS_DISMISS` when Back should always skip the tutorial.
 - **Tooltip copy, localization & TalkBack:** Keep tooltip strings in UI files (`toTooltipContent`), leave `nextLabel` / `closeContentDescription` unset so `TutorialTooltipCard` resolves `:core:ui`'s `strings.xml` using `isFinalStep`, use `CoreUiR.string.tutorial_action_previous` (`"Previous"`, not `"Back"`) to avoid colliding with on-screen Back buttons, and preserve TalkBack semantics (`heading()`, `liveRegion`, `paneTitle`, progress description).

@@ -6,7 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.upk.core.domain.tutorial.TutorialSegmentExit
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
@@ -60,6 +63,8 @@ fun <Step : TutorialSegmentStep> TutorialSegmentScaffold(
     backBehavior: TutorialBackBehavior = TutorialBackBehavior.STEP_BACK_OR_DISMISS,
     onRequestScrollToTarget: ((Step) -> Unit)? = null,
     settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+    animateInitialReveal: Boolean = true,
+    animateExitReveal: Boolean = animateInitialReveal,
     exit: TutorialSegmentExit? = null,
     currentStepIndex: Int? = null,
     onSegmentCompleted: () -> Unit = {},
@@ -68,8 +73,15 @@ fun <Step : TutorialSegmentStep> TutorialSegmentScaffold(
     onStepChanged: (Int) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
+    var completedExit by remember { mutableStateOf<TutorialSegmentExit?>(null) }
+    if (exit == null && completedExit != null) {
+        completedExit = null
+    }
+    val currentExit by rememberUpdatedState(exit)
+    val dispatchExit = if (exit != null && completedExit == exit) exit else null
+
     TutorialSegmentEffects(
-        exit = exit,
+        exit = dispatchExit,
         currentStepIndex = currentStepIndex,
         onSegmentCompleted = onSegmentCompleted,
         onSkipped = onSkipped,
@@ -104,6 +116,12 @@ fun <Step : TutorialSegmentStep> TutorialSegmentScaffold(
                     }
                 },
                 settleDelayMs = settleDelayMs,
+                animateInitialReveal = animateInitialReveal,
+                animateExitReveal = animateExitReveal,
+                dismissKey = exit,
+                onExitAnimationFinished = {
+                    currentExit?.let { completedExit = it }
+                },
             )
         }
     }
