@@ -147,6 +147,7 @@ dependencies {
 
     implementation(project(":core:data"))
     implementation(project(":core:common"))
+    implementation(project(":core:ui"))
     implementation(project(":core:analytics"))
     implementation(project(":core:crashlytics"))
     implementation(project(":feature:auth:data"))
@@ -154,6 +155,7 @@ dependencies {
     implementation(project(":feature:settings:ui"))
     implementation(project(":feature:settings:domain"))
     implementation(project(":feature:settings:data"))
+    implementation(project(":feature:tutorial:domain"))
     implementation(project(":feature:tutorial:data"))
 }
 
