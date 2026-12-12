@@ -16,6 +16,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,9 @@ internal fun TutorialTooltipCard(
     onNextClick: () -> Unit,
     onDismissClick: () -> Unit,
     modifier: Modifier = Modifier,
+    previousLabel: String? = null,
+    onPreviousClick: (() -> Unit)? = null,
+    progress: TutorialProgress? = null,
     closeContentDescription: String = "Close tutorial",
 ) {
     val containerColor = MaterialTheme.colorScheme.primary
@@ -100,20 +104,50 @@ internal fun TutorialTooltipCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(end = 8.dp),
-                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Button(
-                    onClick = onNextClick,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = contentColor.copy(alpha = 0.24f),
-                        contentColor = contentColor,
-                    ),
-                ) {
+                if (progress != null) {
                     Text(
-                        text = nextLabel,
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "${progress.currentStep} / ${progress.totalSteps}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentColor.copy(alpha = 0.85f),
                     )
+                } else {
+                    Spacer(modifier = Modifier)
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (previousLabel != null && onPreviousClick != null) {
+                        TextButton(
+                            onClick = onPreviousClick,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = contentColor,
+                            ),
+                        ) {
+                            Text(
+                                text = previousLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = onNextClick,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = contentColor.copy(alpha = 0.24f),
+                            contentColor = contentColor,
+                        ),
+                    ) {
+                        Text(
+                            text = nextLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
         }
@@ -131,6 +165,24 @@ private fun TutorialTooltipCardPreview() {
             onNextClick = {},
             onDismissClick = {},
             modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun TutorialTooltipCardWithProgressAndBackPreview() {
+    MaterialTheme {
+        TutorialTooltipCard(
+            title = "Select a track",
+            description = "Tap the track you want to play with sound effects.",
+            nextLabel = "Next",
+            onNextClick = {},
+            onDismissClick = {},
+            modifier = Modifier.padding(16.dp),
+            previousLabel = "Back",
+            onPreviousClick = {},
+            progress = TutorialProgress(currentStep = 2, totalSteps = 5),
         )
     }
 }

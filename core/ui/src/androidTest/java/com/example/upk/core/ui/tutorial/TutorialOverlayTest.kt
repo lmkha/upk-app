@@ -88,10 +88,55 @@ class TutorialOverlayTest {
         assertEquals(1, displayedCount)
     }
 
+    @Test
+    fun `overlay renders step progress when progress is provided`() {
+        setTutorialContent(
+            progress = TutorialProgress(currentStep = 2, totalSteps = 5),
+        )
+
+        composeRule.onNodeWithText("2 / 5").assertIsDisplayed()
+    }
+
+    @Test
+    fun `overlay hides previous button when previousLabel is null`() {
+        setTutorialContent(
+            previousLabel = null,
+            onPreviousClick = {},
+        )
+
+        composeRule.onNodeWithText("Back").assertDoesNotExist()
+    }
+
+    @Test
+    fun `overlay hides previous button when onPreviousClick is null`() {
+        setTutorialContent(
+            previousLabel = "Back",
+            onPreviousClick = null,
+        )
+
+        composeRule.onNodeWithText("Back").assertDoesNotExist()
+    }
+
+    @Test
+    fun `clicking previous button invokes onPreviousClick when previousLabel is provided`() {
+        var previousClicks = 0
+        setTutorialContent(
+            previousLabel = "Back",
+            onPreviousClick = { previousClicks++ },
+        )
+
+        composeRule.onNodeWithText("Back").performClick()
+
+        assertEquals(1, previousClicks)
+    }
+
     private fun setTutorialContent(
         onTargetClick: () -> Unit = {},
         onOutsideClick: () -> Unit = {},
         onNextClick: () -> Unit = {},
+        onPreviousClick: (() -> Unit)? = null,
+        previousLabel: String? = null,
+        progress: TutorialProgress? = null,
         onDismissClick: () -> Unit = {},
         onDisplayed: () -> Unit = {},
     ) {
@@ -124,9 +169,12 @@ class TutorialOverlayTest {
                                 title = "Tap primary action",
                                 description = "Use this button to start playback.",
                                 nextLabel = "Next",
+                                previousLabel = previousLabel,
+                                progress = progress,
                             ),
                             onNextClick = onNextClick,
                             onDismissClick = onDismissClick,
+                            onPreviousClick = onPreviousClick,
                             onDisplayed = onDisplayed,
                             settleDelayMs = 0L,
                         )

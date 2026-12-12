@@ -13,4 +13,27 @@ sealed interface AppAnalyticsEvent : AnalyticsEvent {
     data object LogoutClicked : AppAnalyticsEvent {
         override val name: String = "logout_clicked"
     }
+
+    data class TutorialCompleted(
+        val flowKey: String,
+    ) : AppAnalyticsEvent {
+        override val name: String = "tutorial_completed"
+        override val params: Map<String, Any> = mapOf(
+            "flow_key" to flowKey,
+        )
+    }
+
+    /**
+     * Logged when a user skips a tutorial flow. [stepIndex] is the 1-based global step number.
+     */
+    data class TutorialSkipped(
+        val flowKey: String,
+        val stepIndex: Int,
+    ) : AppAnalyticsEvent {
+        override val name: String = "tutorial_skipped"
+        override val params: Map<String, Any> = mapOf(
+            "flow_key" to flowKey,
+            "step_index" to stepIndex,
+        )
+    }
 }

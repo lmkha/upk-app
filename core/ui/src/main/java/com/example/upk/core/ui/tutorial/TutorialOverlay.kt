@@ -43,6 +43,7 @@ fun TutorialOverlay(
     onNextClick: () -> Unit,
     onDismissClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onPreviousClick: (() -> Unit)? = null,
     scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f),
     onDisplayed: () -> Unit = {},
     settleDelayMs: Long = 80L,
@@ -147,11 +148,14 @@ fun TutorialOverlay(
             nextLabel = activeContent.nextLabel,
             onNextClick = onNextClick,
             onDismissClick = onDismissClick,
-            closeContentDescription = activeContent.closeContentDescription,
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .offset { IntOffset(x = 0, y = animatedTooltipTopPx) }
                 .onSizeChanged { tooltipHeightPx = it.height },
+            previousLabel = activeContent.previousLabel,
+            onPreviousClick = onPreviousClick,
+            progress = activeContent.progress,
+            closeContentDescription = activeContent.closeContentDescription,
         )
     }
 }
