@@ -21,7 +21,7 @@ flowchart LR
 
 | Module | Package | Responsibility |
 | --- | --- | --- |
-| `:app` | `com.example.upk.ui.navigation`, `com.example.upk.ui.tutorial` | Nested `<Flow>TutorialGraph`, graph-scoped `TutorialFlowCoordinatorViewModel` (single source of truth for `TutorialFlow`, segment order, unified `TutorialProgress`, `CompleteTutorialUseCase` persistence, and tutorial analytics) |
+| `:app` | `com.example.upk.ui.navigation`, `com.example.upk.ui.navigation.graphs.tutorial`, `com.example.upk.ui.tutorial` | Shared navigation infrastructure (`Destination`, `NavigationAnalytics`, `UpkNavHost`), flow-specific `<Flow>TutorialGraph` builders, and shared tutorial runtime (`TutorialFlowCoordinatorViewModel`, `TutorialSegmentHost`) |
 | `:core:domain` | `com.example.upk.core.domain.tutorial` | Pure-Kotlin contracts `TutorialTargetKey`, `TutorialSegmentStep`, and `TutorialSegmentExit` (`COMPLETED`, `SKIPPED`, `PREVIOUS`) exposed via `api` by `:core:ui` and `:feature:tutorial:domain` |
 | `:core:ui` | `com.example.upk.core.ui.tutorial` | Reusable overlay UI kit (target tracking, spotlight scrim, touch blocker, tap hint, `TutorialProgress`, tooltip card with optional progress indicator and previous button) |
 | `:core:analytics` | `com.example.upk.core.analytics` | `AppAnalyticsEvent.TutorialCompleted(flowKey)` (`"tutorial_completed"`) and `AppAnalyticsEvent.TutorialSkipped(flowKey, stepIndex)` (`"tutorial_skipped"`) |
@@ -330,42 +330,65 @@ fun PlayerTutorialScreen(
 - Inside `toTooltipContent(isFinalSegment, progress, canGoBack)`: set `val previousLabel = if (canGoBack) "Previous" else null` (use `"Previous"`, **not** `"Back"`, to avoid clashing with an on-screen Back button), pass `progress = progress`, and set `nextLabel = if (isFinalSegment) "Done" else "Next"` on the segment's final step.
 
 ### Step 5: Wire nested tutorial graph & coordinator in `:app`
-Reference implementation: `AppearanceTutorialGraph` in [Destination.kt](file:///home/khale27/Workspace/upk-app/app/src/main/java/com/example/upk/ui/navigation/Destination.kt), [NavigationAnalytics.kt](file:///home/khale27/Workspace/upk-app/app/src/main/java/com/example/upk/ui/navigation/NavigationAnalytics.kt), and [App.kt](file:///home/khale27/Workspace/upk-app/app/src/main/java/com/example/upk/ui/app/App.kt).
+Reference implementation: `AppearanceTutorialGraph` across `app/.../ui/navigation/Destination.kt`, `app/.../ui/navigation/NavigationAnalytics.kt`, `app/.../ui/navigation/graphs/SettingsGraph.kt`, `app/.../ui/navigation/graphs/tutorial/AppearanceTutorialGraph.kt`, and `app/.../ui/tutorial/TutorialSegmentHost.kt`.
 
-1. **Declare the nested graph & segment routes** in `Destination.kt` (e.g., `Destination.SettingsGraph.AppearanceTutorialGraph` containing `SettingsStep` and `HomeStep`) and map every segment route in `NavigationAnalytics.kt` (`toAnalyticsScreenName()`).
-2. **Add the nested `navigation<...TutorialGraph>` block** in `App.kt` with fade-only route transitions (`fadeIn(animationSpec = tween(150))`, `fadeOut(animationSpec = tween(150))`).
-3. **Scope `TutorialFlowCoordinatorViewModel` to the nested graph's `NavBackStackEntry`**:
+1. **Declare the nested graph & segment routes** in `app/.../ui/navigation/Destination.kt` (e.g., `Destination.SettingsGraph.AppearanceTutorialGraph` containing `SettingsStep` and `HomeStep`) and map every segment route in `app/.../ui/navigation/NavigationAnalytics.kt` (`toAnalyticsScreenName()`).
+2. **Create `app/.../ui/navigation/graphs/tutorial/<Flow>TutorialGraph.kt`** with a `TutorialFlowGraphConfig` and a `NavGraphBuilder` extension using fade-only route transitions (`tween(150)`) and `TutorialSegmentHost`:
 
 ```kotlin
-val graphEntry = remember(backStackEntry) {
-    navController.getBackStackEntry(Destination.SettingsGraph.AppearanceTutorialGraph)
-}
-val coordinator = hiltViewModel<
-    TutorialFlowCoordinatorViewModel,
-    TutorialFlowCoordinatorViewModel.Factory,
-    >(
-    viewModelStoreOwner = graphEntry,
-    creationCallback = { factory ->
-        factory.create(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
-            segmentStepCounts = listOf(
-                SETTINGS_TUTORIAL_STEP_COUNT,
-                HOME_OPEN_SETTINGS_TUTORIAL_STEP_COUNT,
-            ),
-        )
-    },
+private val AppearanceTutorialConfig = TutorialFlowGraphConfig(
+    flow = TutorialFlow.SETTINGS_APPEARANCE,
+    graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+    segmentRoutes = listOf(
+        Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+        Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+    ),
+    segmentStepCounts = listOf(
+        SETTINGS_TUTORIAL_STEP_COUNT,
+        HOME_OPEN_SETTINGS_TUTORIAL_STEP_COUNT,
+    ),
 )
+
+internal fun NavGraphBuilder.appearanceTutorialGraph(
+    navController: NavHostController,
+) {
+    navigation<Destination.SettingsGraph.AppearanceTutorialGraph>(
+        startDestination = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+        enterTransition = { fadeIn(animationSpec = tween(150)) },
+        exitTransition = { fadeOut(animationSpec = tween(150)) },
+        popEnterTransition = { fadeIn(animationSpec = tween(150)) },
+        popExitTransition = { fadeOut(animationSpec = tween(150)) },
+    ) {
+        composable<Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep> { backStackEntry ->
+            TutorialSegmentHost(
+                navController = navController,
+                backStackEntry = backStackEntry,
+                config = AppearanceTutorialConfig,
+                segmentIndex = 0,
+            ) { bindings ->
+                SettingsTutorialScreen(
+                    onSegmentCompleted = bindings.onSegmentCompleted,
+                    onSkipped = bindings.onSkipped,
+                    progress = bindings.progress,
+                    isFinalSegment = bindings.isFinalSegment,
+                    canGoBackToPreviousSegment = bindings.canGoBackToPreviousSegment,
+                    startAtLastStep = bindings.startAtLastStep,
+                    onPreviousSegment = bindings.onPreviousSegment,
+                    onStepChanged = bindings.onStepChanged,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        // Register remaining segments with incrementing segmentIndex...
+    }
+}
 ```
 
-4. **Wire each segment `composable` inside the nested graph**:
-   - Navigate between segments when `coordinatorState.activeSegmentIndex` changes using `popUpTo<CurrentStep> { inclusive = true }` and `launchSingleTop = true`.
-   - When `coordinatorState.isFlowExited` becomes `true`, call `navController.popBackStack<Destination.<Feature>Graph.<Flow>TutorialGraph>(inclusive = true)`.
-   - Forward segment callbacks to coordinator intents:
-     - `onSegmentCompleted` -> `TutorialFlowIntent.SegmentCompleted(segmentIndex)`
-     - `onSkipped` -> `TutorialFlowIntent.FlowSkipped`
-     - `onPreviousSegment` -> `TutorialFlowIntent.PreviousSegmentRequested(segmentIndex)`
-     - `onStepChanged` -> `TutorialFlowIntent.StepChanged(segmentIndex, localStepIndex)`
-     - Pass `progress = coordinatorState.progress`, `isFinalSegment = (segmentIndex == lastIndex)`, `canGoBackToPreviousSegment = (segmentIndex > 0)`, and `startAtLastStep = coordinatorState.enterAtLastStep`.
+3. **What `TutorialSegmentHost` handles for every segment:**
+   - Scopes `TutorialFlowCoordinatorViewModel` to `navController.getBackStackEntry(config.graphRoute)`.
+   - Uses `resolveTutorialSegmentNavigation` to navigate between segments on `activeSegmentIndex` changes (`popUpTo(currentRoute) { inclusive = true }`, `launchSingleTop = true`) and call `navController.popBackStack(route = config.graphRoute, inclusive = true)` only once `isFlowExited == true`.
+   - Computes `TutorialSegmentBindings` with `isFinalSegment` and `canGoBackToPreviousSegment` derived from `segmentIndex` (preventing label flicker during exit fade animations) and forwards `onSegmentCompleted`, `onSkipped`, `onPreviousSegment`, and `onStepChanged` to `TutorialFlowIntent`.
+4. **Attach the tutorial graph to its parent feature graph** in `app/.../ui/navigation/graphs/<Feature>Graph.kt` (e.g., calling `appearanceTutorialGraph(navController = navController)` inside `settingsGraph`).
 5. **Auto-launch first-time users** by observing `ObserveTutorialCompletedUseCase(TutorialFlow.XXX)` at the entry screen and navigating to `Destination.<Feature>Graph.<Flow>TutorialGraph`.
 
 ---
@@ -379,7 +402,7 @@ val coordinator = hiltViewModel<
     - Keep **one** `TutorialFlow` in `:feature:tutorial:domain` (do not add an extra auto-launched flow on secondary features).
     - Name each secondary feature's segment by its **own capability**, rather than by the calling flow (e.g., `home.ui.tutorial.opensettings.HomeOpenSettingsTutorialScreen`, not a flow-coupled `tutorial/appearance/` package), reusing that screen's shared `XxxTutorialTarget` enum.
     - Keep secondary `:feature:*:ui` modules free of `:feature:tutorial:domain`; segments depend only on `:core:ui` (and `:core:domain` via `api`).
-    - Wire all segments inside one nested `<Flow>TutorialGraph` in `:app` driven by a graph-scoped `TutorialFlowCoordinatorViewModel`, with fade-only route transitions (`tween(150)`).
+    - Wire all segments inside `app/.../ui/navigation/graphs/tutorial/<Flow>TutorialGraph.kt` using `TutorialSegmentHost` and a graph-scoped `TutorialFlowCoordinatorViewModel`, with fade-only route transitions (`tween(150)`).
     - Keep `TutorialOverlay` local to each segment screen rather than lifting a global overlay above `NavHost` in `:app`.
 - **Keep tooltip copy in UI, not ViewModel:** `toTooltipContent()` lives in the Composable file so strings stay localizable via `stringResource` and ViewModels stay free of `SpotlightShape` / `Dp`.
 - **Use `"Previous"`, not `"Back"`, for tooltip back navigation:** Avoids label collisions in UI and Compose tests with screens that also render a `"Back"` button (such as `SettingsTutorialStep.TAP_BACK`).
@@ -401,6 +424,6 @@ val coordinator = hiltViewModel<
 ./gradlew :feature:settings:ui:testDebugUnitTest
 ./gradlew :feature:home:ui:testDebugUnitTest
 ./gradlew :app:testDebugUnitTest
-./gradlew :core:ui:compileDebugAndroidTestKotlin :feature:settings:ui:compileDebugAndroidTestKotlin :feature:home:ui:compileDebugAndroidTestKotlin
+./gradlew :app:compileDebugAndroidTestKotlin :core:ui:compileDebugAndroidTestKotlin :feature:settings:ui:compileDebugAndroidTestKotlin :feature:home:ui:compileDebugAndroidTestKotlin
 ./gradlew :core:ui:connectedDebugAndroidTest   # requires an emulator or device
 ```
