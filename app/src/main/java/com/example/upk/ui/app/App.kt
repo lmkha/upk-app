@@ -16,7 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import com.example.upk.home.ui.HomeScreen
-import com.example.upk.home.ui.tutorial.appearance.AppearanceHomeTutorialScreen
+import com.example.upk.home.ui.tutorial.opensettings.HomeOpenSettingsTutorialScreen
 import com.example.upk.settings.ui.SettingsScreen
 import com.example.upk.settings.ui.tutorial.SettingsTutorialScreen
 import com.example.upk.ui.navigation.Destination
@@ -87,8 +87,13 @@ fun App(
                     )
                 }
                 composable<Destination.SettingsGraph.AppearanceHomeTutorial> {
-                    AppearanceHomeTutorialScreen(
-                        onFinished = {
+                    HomeOpenSettingsTutorialScreen(
+                        onSegmentCompleted = {
+                            navController.popBackStack<Destination.SettingsGraph.AppearanceHomeTutorial>(
+                                inclusive = true,
+                            )
+                        },
+                        onSkipped = {
                             navController.popBackStack<Destination.SettingsGraph.AppearanceHomeTutorial>(
                                 inclusive = true,
                             )
