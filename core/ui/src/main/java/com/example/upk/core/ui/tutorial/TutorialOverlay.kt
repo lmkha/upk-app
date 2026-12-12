@@ -1,7 +1,6 @@
 package com.example.upk.core.ui.tutorial
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.animateRectAsState
@@ -14,17 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -35,9 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.upk.core.ui.R
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
-import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun TutorialOverlay(
@@ -50,38 +45,27 @@ fun TutorialOverlay(
     onPreviousClick: (() -> Unit)? = null,
     backBehavior: TutorialBackBehavior = TutorialBackBehavior.STEP_BACK_OR_DISMISS,
     onRequestScrollToTarget: ((Any) -> Unit)? = null,
-    scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f),
     onDisplayed: () -> Unit = {},
-    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+    config: TutorialOverlayConfig = LocalTutorialOverlayConfig.current,
+    dismissKey: Any? = null,
+    onExitAnimationFinished: () -> Unit = {},
 ) {
-    var settledBounds by remember { mutableStateOf<Rect?>(null) }
-    var settledContent by remember { mutableStateOf<TutorialTooltipContent?>(null) }
-    val currentOnDisplayed by rememberUpdatedState(onDisplayed)
-    val currentOnRequestScrollToTarget by rememberUpdatedState(onRequestScrollToTarget)
+    val motionState = rememberTutorialOverlayMotionState(
+        stepKey = stepKey,
+        targetBoundsInWindow = targetBoundsInWindow,
+        content = content,
+        motion = config.motion,
+        dismissKey = dismissKey,
+        onDisplayed = onDisplayed,
+        onRequestScrollToTarget = onRequestScrollToTarget,
+        onExitAnimationFinished = onExitAnimationFinished,
+    )
 
-    LaunchedEffect(stepKey, targetBoundsInWindow, content) {
-        if (stepKey == null || content == null) {
-            settledBounds = null
-            settledContent = null
-            return@LaunchedEffect
-        }
-        if (targetBoundsInWindow == null) {
-            currentOnRequestScrollToTarget?.invoke(stepKey)
-            // Keep the scrim and previous tooltip mounted while waiting for the next target.
-            return@LaunchedEffect
-        }
-        if (settledBounds == null && settleDelayMs > 0L) {
-            delay(settleDelayMs.milliseconds)
-        }
-        settledBounds = targetBoundsInWindow
-        settledContent = content
-        currentOnDisplayed()
-    }
-
-    val activeBounds = settledBounds ?: return
-    val activeContent = settledContent ?: return
+    val activeBounds = motionState.settledBounds ?: return
+    val activeContent = motionState.settledContent ?: return
 
     BackHandler(
+        enabled = !motionState.isExiting,
         onBack = resolveTutorialBackAction(
             behavior = backBehavior,
             onPreviousClick = onPreviousClick,
@@ -97,11 +81,14 @@ fun TutorialOverlay(
     val topInsetPx = WindowInsets.safeDrawing.getTop(density)
     val bottomInsetPx = WindowInsets.safeDrawing.getBottom(density)
 
-    val targetPadding = 4.dp
+    val targetPadding = config.targetPadding
     val localTargetRect = activeBounds.translate(-overlayOriginInWindow)
     val animatedTargetRect by animateRectAsState(
         targetValue = localTargetRect,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        animationSpec = tween(
+            durationMillis = config.motion.stepRectDurationMs,
+            easing = config.motion.stepEasing,
+        ),
         label = "tutorialSpotlightRect",
     )
     val targetCornerRadius = when (val shape = activeContent.cutoutShape) {
@@ -112,10 +99,14 @@ fun TutorialOverlay(
     }
     val animatedCornerRadius by animateDpAsState(
         targetValue = targetCornerRadius,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        animationSpec = tween(
+            durationMillis = config.motion.stepCornerDurationMs,
+            easing = config.motion.stepEasing,
+        ),
         label = "tutorialSpotlightCornerRadius",
     )
 
+    val resolvedScrimColor = config.scrimColor ?: MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)
     val overlayPaneTitle = stringResource(R.string.tutorial_overlay_pane_title)
 
     Box(
@@ -129,35 +120,49 @@ fun TutorialOverlay(
     ) {
         SpotlightScrim(
             targetRect = animatedTargetRect,
-            scrimColor = scrimColor,
+            scrimColor = resolvedScrimColor,
             cornerRadius = animatedCornerRadius,
             targetPadding = targetPadding,
+            scrimEffect = config.scrimEffect,
+            revealProgress = motionState.revealProgress,
         )
 
         TutorialTouchBlocker(
             targetRect = localTargetRect,
-            touchMode = activeContent.touchMode,
+            touchMode = if (motionState.isExiting) {
+                TutorialTouchMode.INTERCEPT_ALL
+            } else {
+                activeContent.touchMode
+            },
         )
 
-        TapHintIndicator(center = animatedTargetRect.center)
+        val tapHintEffect = activeContent.tapHintOverride ?: config.tapHintEffect
+        tapHintEffect.Render(
+            targetRect = animatedTargetRect,
+            revealProgress = motionState.revealProgress,
+            modifier = Modifier,
+        )
 
-        val minTopPx = topInsetPx + spacingPx
-        val maxTopPx = (overlayHeightPx - bottomInsetPx - tooltipHeightPx - spacingPx)
-            .coerceAtLeast(minTopPx)
-        val spaceBelow = overlayHeightPx - bottomInsetPx - localTargetRect.bottom.roundToInt()
-        val placeAbove = tooltipHeightPx > 0 && spaceBelow < tooltipHeightPx + spacingPx * 2
-        val targetTooltipTopPx = if (placeAbove) {
-            (localTargetRect.top.roundToInt() - tooltipHeightPx - spacingPx)
-                .coerceIn(minTopPx, maxTopPx)
-        } else {
-            (localTargetRect.bottom.roundToInt() + spacingPx)
-                .coerceIn(minTopPx, maxTopPx)
-        }
+        val placement = activeContent.tooltipPlacementOverride ?: config.tooltipPlacement
+        val targetTooltipTopPx = computeTooltipTopPx(
+            overlayHeightPx = overlayHeightPx,
+            topInsetPx = topInsetPx,
+            bottomInsetPx = bottomInsetPx,
+            tooltipHeightPx = tooltipHeightPx,
+            spacingPx = spacingPx,
+            targetTopPx = localTargetRect.top.roundToInt(),
+            targetBottomPx = localTargetRect.bottom.roundToInt(),
+            placement = placement,
+        )
         val animatedTooltipTopPx by animateIntAsState(
             targetValue = targetTooltipTopPx,
-            animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+            animationSpec = tween(
+                durationMillis = config.motion.tooltipMoveDurationMs,
+                easing = config.motion.stepEasing,
+            ),
             label = "tutorialTooltipTop",
         )
+        val tooltipTransition = config.tooltipTransition
 
         TutorialTooltipCard(
             title = activeContent.title,
@@ -167,6 +172,14 @@ fun TutorialOverlay(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .offset { IntOffset(x = 0, y = animatedTooltipTopPx) }
+                .graphicsLayer {
+                    with(tooltipTransition) {
+                        applyReveal(
+                            revealProgress = motionState.revealProgress(),
+                            density = density,
+                        )
+                    }
+                }
                 .onSizeChanged { tooltipHeightPx = it.height },
             nextLabel = activeContent.nextLabel,
             isFinalStep = activeContent.isFinalStep,

@@ -7,8 +7,8 @@ import androidx.navigation.NavHostController
 import com.example.upk.home.ui.tutorial.opensettings.HOME_OPEN_SETTINGS_TUTORIAL_STEP_COUNT
 import com.example.upk.home.ui.tutorial.opensettings.HomeOpenSettingsTutorialScreen
 import com.example.upk.settings.ui.tutorial.SETTINGS_TUTORIAL_STEP_COUNT
-import com.example.upk.settings.ui.tutorial.SettingsTutorialScreen
 import com.example.upk.settings.ui.tutorial.SettingsTutorialFlows
+import com.example.upk.settings.ui.tutorial.SettingsTutorialScreen
 import com.example.upk.ui.navigation.Destination
 import com.example.upk.ui.tutorial.tutorialFlowGraph
 
@@ -33,7 +33,6 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
                 startAtLastStep = bindings.startAtLastStep,
                 onPreviousSegment = bindings.onPreviousSegment,
                 onStepChanged = bindings.onStepChanged,
-                settleDelayMs = bindings.settleDelayMs,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -50,7 +49,6 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
                 startAtLastStep = bindings.startAtLastStep,
                 onPreviousSegment = bindings.onPreviousSegment,
                 onStepChanged = bindings.onStepChanged,
-                settleDelayMs = bindings.settleDelayMs,
                 modifier = Modifier.fillMaxSize(),
             )
         }

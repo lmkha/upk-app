@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -163,7 +164,7 @@ class TutorialOverlayTest {
                             ),
                             onNextClick = {},
                             onDismissClick = {},
-                            settleDelayMs = 0L,
+                            config = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
                         )
                     }
                 }
@@ -207,7 +208,7 @@ class TutorialOverlayTest {
                     onNextClick = {},
                     onDismissClick = {},
                     onRequestScrollToTarget = { requestedKeys.add(it) },
-                    settleDelayMs = 0L,
+                    config = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
                 )
             }
         }
@@ -248,7 +249,7 @@ class TutorialOverlayTest {
                             onDismissClick = { dismissClicks++ },
                             onPreviousClick = { previousClicks++ },
                             backBehavior = backBehavior,
-                            settleDelayMs = 0L,
+                            config = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
                         )
                     }
                 }
@@ -282,7 +283,13 @@ class TutorialOverlayTest {
         try {
             setTutorialContent(
                 onDisplayed = { displayedCount++ },
-                settleDelayMs = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+                config = TutorialOverlayConfig(
+                    motion = TutorialMotionSpec(
+                        settleDelayMs = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+                        enterDurationMs = 0,
+                        exitDurationMs = 0,
+                    ),
+                ),
             )
 
             composeRule.mainClock.advanceTimeByFrame()
@@ -302,17 +309,172 @@ class TutorialOverlayTest {
     }
 
     @Test
-    fun displaysImmediatelyWhenSettleDelayIsZeroForSegmentHandoff() {
+    fun displaysImmediatelyWhenSettleDelayIsZeroAndRevealDisabled() {
         var displayedCount = 0
 
         setTutorialContent(
             onDisplayed = { displayedCount++ },
-            settleDelayMs = SEGMENT_HANDOFF_SETTLE_DELAY_MS,
+            config = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
         )
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Tap primary action").assertIsDisplayed()
         assertEquals(1, displayedCount)
+    }
+
+    @Test
+    fun completesInitialRevealAnimationAndDisplaysTooltip() {
+        var displayedCount = 0
+        composeRule.mainClock.autoAdvance = false
+
+        try {
+            setTutorialContent(
+                onDisplayed = { displayedCount++ },
+                config = TutorialOverlayConfig(
+                    motion = TutorialMotionSpec(
+                        settleDelayMs = 0L,
+                        enterDurationMs = DEFAULT_TUTORIAL_REVEAL_DURATION_MS,
+                        exitDurationMs = 0,
+                    ),
+                ),
+            )
+
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(DEFAULT_TUTORIAL_REVEAL_DURATION_MS.toLong())
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Tap primary action").assertIsDisplayed()
+            assertEquals(1, displayedCount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun playsReverseExitRevealBeforeInvokingOnExitAnimationFinished() {
+        var activeStep by mutableStateOf<TestTargetKey?>(TestTargetKey.PRIMARY_ACTION)
+        var exitFinishedCount = 0
+        composeRule.mainClock.autoAdvance = false
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    val overlayState = rememberTutorialOverlayState()
+                    CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Button(
+                                onClick = {},
+                                modifier = Modifier.tutorialTarget(TestTargetKey.PRIMARY_ACTION),
+                            ) {
+                                Text("Primary")
+                            }
+                            TutorialOverlay(
+                                stepKey = activeStep,
+                                targetBoundsInWindow = activeStep?.let { overlayState.boundsFor(it) },
+                                content = activeStep?.let {
+                                    TutorialTooltipContent(
+                                        title = "Tap primary action",
+                                        description = "Use this button to start playback.",
+                                    )
+                                },
+                                onNextClick = {},
+                                onDismissClick = {},
+                                config = TutorialOverlayConfig(
+                                    motion = TutorialMotionSpec(
+                                        settleDelayMs = 0L,
+                                        enterDurationMs = 0,
+                                        exitDurationMs = DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS,
+                                    ),
+                                ),
+                                onExitAnimationFinished = { exitFinishedCount++ },
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Tap primary action").assertIsDisplayed()
+
+            activeStep = null
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(50L)
+
+            assertEquals(0, exitFinishedCount)
+
+            composeRule.mainClock.advanceTimeBy(DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS.toLong())
+            composeRule.waitForIdle()
+
+            assertEquals(1, exitFinishedCount)
+            composeRule.onNodeWithText("Tap primary action").assertDoesNotExist()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun customScrimEffectStrategyIsInvokedAndStepTapHintOverrideTakesEffect() {
+        var scrimDrawCount = 0
+        var customTapHintRenderCount = 0
+        var tapHintOverride by mutableStateOf<TutorialTapHintEffect?>(
+            object : TutorialTapHintEffect {
+                @androidx.compose.runtime.Composable
+                override fun Render(
+                    targetRect: androidx.compose.ui.geometry.Rect,
+                    revealProgress: () -> Float,
+                    modifier: Modifier,
+                ) {
+                    customTapHintRenderCount++
+                }
+            },
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                val overlayState = rememberTutorialOverlayState()
+                CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.tutorialTarget(TestTargetKey.PRIMARY_ACTION),
+                        ) {
+                            Text("Primary")
+                        }
+                        TutorialOverlay(
+                            stepKey = TestTargetKey.PRIMARY_ACTION,
+                            targetBoundsInWindow = overlayState.boundsFor(TestTargetKey.PRIMARY_ACTION),
+                            content = TutorialTooltipContent(
+                                title = "Custom effect step",
+                                description = "Uses custom scrim and tap hint override.",
+                                tapHintOverride = tapHintOverride,
+                            ),
+                            onNextClick = {},
+                            onDismissClick = {},
+                            config = TutorialOverlayConfig(
+                                scrimEffect = TutorialScrimEffect { _, _, _, _ ->
+                                    scrimDrawCount++
+                                },
+                                motion = TutorialMotionSpec.Instant,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertTrue(scrimDrawCount > 0)
+            assertTrue(customTapHintRenderCount > 0)
+        }
+
+        val countBeforeNone = customTapHintRenderCount
+        tapHintOverride = TutorialTapHintEffect.None
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(countBeforeNone, customTapHintRenderCount)
+        }
     }
 
     private fun setTutorialContent(
@@ -324,7 +486,7 @@ class TutorialOverlayTest {
         progress: TutorialProgress? = null,
         onDismissClick: () -> Unit = {},
         onDisplayed: () -> Unit = {},
-        settleDelayMs: Long = SEGMENT_HANDOFF_SETTLE_DELAY_MS,
+        config: TutorialOverlayConfig = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -362,7 +524,7 @@ class TutorialOverlayTest {
                             onDismissClick = onDismissClick,
                             onPreviousClick = onPreviousClick,
                             onDisplayed = onDisplayed,
-                            settleDelayMs = settleDelayMs,
+                            config = config,
                         )
                     }
                 }

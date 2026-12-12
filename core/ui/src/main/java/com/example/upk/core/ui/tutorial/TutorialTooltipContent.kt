@@ -10,4 +10,6 @@ data class TutorialTooltipContent(
     val previousLabel: String? = null,
     val progress: TutorialProgress? = null,
     val isFinalStep: Boolean = false,
+    val tapHintOverride: TutorialTapHintEffect? = null,
+    val tooltipPlacementOverride: TutorialTooltipPlacement? = null,
 )

@@ -15,6 +15,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
+import com.example.upk.core.ui.tutorial.TutorialOverlayConfig
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
 import kotlin.reflect.KClass
@@ -30,6 +31,7 @@ internal data class TutorialSegmentSpec(
     val route: Destination.Screen,
     val stepCount: Int,
     val isEnabled: TutorialSegmentCondition = AlwaysEnabledTutorialSegmentCondition,
+    val overlayConfig: TutorialOverlayConfig = TutorialOverlayConfig.Default,
 ) {
     init {
         require(index >= 0) { "segment index must be non-negative" }
@@ -47,6 +49,7 @@ internal data class TutorialFlowGraphDefinition(
 internal class TutorialFlowGraphBuilder(
     private val flow: TutorialFlow,
     private val graphRoute: Destination.Graph,
+    private val defaultOverlayConfig: TutorialOverlayConfig = TutorialOverlayConfig.Default,
 ) {
     private val segments = mutableListOf<TutorialSegmentSpec>()
     private val destinationRegistrations =
@@ -56,12 +59,14 @@ internal class TutorialFlowGraphBuilder(
         route: Destination.Screen,
         stepCount: Int,
         isEnabled: ((TutorialSessionSnapshot) -> Boolean)? = null,
+        overlayConfig: TutorialOverlayConfig? = null,
     ) {
         addSegment(
             route = route,
             stepCount = stepCount,
             isEnabled = isEnabled?.let(::TutorialSegmentCondition)
                 ?: AlwaysEnabledTutorialSegmentCondition,
+            overlayConfig = overlayConfig ?: defaultOverlayConfig,
         ) { _, _, _, _ -> }
     }
 
@@ -69,6 +74,7 @@ internal class TutorialFlowGraphBuilder(
         route: Destination.Screen,
         stepCount: Int,
         isEnabled: TutorialSegmentCondition,
+        overlayConfig: TutorialOverlayConfig = defaultOverlayConfig,
         registerDestination: (NavGraphBuilder, NavHostController, TutorialFlowGraphConfig, Int) -> Unit,
     ) {
         require(segments.none { it.route == route }) {
@@ -79,6 +85,7 @@ internal class TutorialFlowGraphBuilder(
             route = route,
             stepCount = stepCount,
             isEnabled = isEnabled,
+            overlayConfig = overlayConfig,
         )
         destinationRegistrations += registerDestination
     }
@@ -87,6 +94,7 @@ internal class TutorialFlowGraphBuilder(
         route: Route,
         stepCount: Int,
         noinline isEnabled: ((TutorialSessionSnapshot) -> Boolean)? = null,
+        overlayConfig: TutorialOverlayConfig? = null,
         noinline content: @Composable (TutorialSegmentBindings) -> Unit,
     ) {
         addSegment(
@@ -94,6 +102,7 @@ internal class TutorialFlowGraphBuilder(
             stepCount = stepCount,
             isEnabled = isEnabled?.let(::TutorialSegmentCondition)
                 ?: AlwaysEnabledTutorialSegmentCondition,
+            overlayConfig = overlayConfig ?: defaultOverlayConfig,
         ) { navGraphBuilder, navController, config, segmentIndex ->
             navGraphBuilder.composable<Route> { backStackEntry ->
                 TutorialSegmentHost(
@@ -121,6 +130,7 @@ internal class TutorialFlowGraphBuilder(
             segmentRoutes = segments.map { it.route },
             segmentStepCounts = segments.map { it.stepCount },
             segmentConditions = segments.map { it.isEnabled },
+            segmentOverlayConfigs = segments.map { it.overlayConfig },
         )
         return TutorialFlowGraphDefinition(
             config = config,
@@ -155,11 +165,13 @@ internal inline fun <reified GraphRoute : Destination.Graph> NavGraphBuilder.tut
     graphRoute: GraphRoute,
     transitionDurationMs: Int = DEFAULT_TUTORIAL_TRANSITION_DURATION_MS,
     segmentTransitionDurationMs: Int = DEFAULT_TUTORIAL_SEGMENT_TRANSITION_DURATION_MS,
+    overlayConfig: TutorialOverlayConfig = TutorialOverlayConfig.Default,
     builder: TutorialFlowGraphBuilder.() -> Unit,
 ) {
     val graphBuilder = TutorialFlowGraphBuilder(
         flow = flow,
         graphRoute = graphRoute,
+        defaultOverlayConfig = overlayConfig,
     ).apply(builder)
     val definition = graphBuilder.build()
     val graphRouteClass = GraphRoute::class

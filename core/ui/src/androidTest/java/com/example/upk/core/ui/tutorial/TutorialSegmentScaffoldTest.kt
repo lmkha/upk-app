@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import com.example.upk.core.domain.tutorial.TutorialSegmentExit
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,7 +63,7 @@ class TutorialSegmentScaffoldTest {
                     },
                     onNextClick = { nextClicks++ },
                     onDismissClick = { dismissClicks++ },
-                    settleDelayMs = 0L,
+                    overlayConfig = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
                 ) {
                     Column(
                         modifier = Modifier
@@ -111,7 +113,7 @@ class TutorialSegmentScaffoldTest {
                     onDismissClick = {},
                     canGoBack = canGoBack,
                     onPreviousClick = { previousClicks++ },
-                    settleDelayMs = 0L,
+                    overlayConfig = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
                 ) {
                     Button(
                         onClick = {},
@@ -155,7 +157,7 @@ class TutorialSegmentScaffoldTest {
                     onDismissClick = {},
                     currentStepIndex = currentStep.ordinal,
                     onStepChanged = { reportedSteps.add(it) },
-                    settleDelayMs = 0L,
+                    overlayConfig = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
                 ) {
                     Button(
                         onClick = {},
@@ -231,7 +233,7 @@ class TutorialSegmentScaffoldTest {
                     onNextClick = {},
                     onDismissClick = {},
                     onRequestScrollToTarget = { requestedSteps.add(it) },
-                    settleDelayMs = 0L,
+                    overlayConfig = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
                 ) {
                     Text("No target attached")
                 }
@@ -240,6 +242,107 @@ class TutorialSegmentScaffoldTest {
 
         composeRule.runOnIdle {
             assertEquals(listOf(ScaffoldTestStep.FIRST), requestedSteps)
+        }
+    }
+
+    @Test
+    fun delaysExitCallbackUntilExitRevealAnimationCompletes() {
+        var currentStep by mutableStateOf<ScaffoldTestStep?>(ScaffoldTestStep.FIRST)
+        var exit by mutableStateOf<TutorialSegmentExit?>(null)
+        var completedCount = 0
+        composeRule.mainClock.autoAdvance = false
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    TutorialSegmentScaffold(
+                        currentStep = currentStep,
+                        tooltipContent = {
+                            TutorialTooltipContent(
+                                title = "Step 1",
+                                description = "Tap Primary to continue.",
+                                nextLabel = "Next",
+                            )
+                        },
+                        onNextClick = {},
+                        onDismissClick = {},
+                        overlayConfig = TutorialOverlayConfig(
+                            motion = TutorialMotionSpec(
+                                settleDelayMs = 0L,
+                                enterDurationMs = 0,
+                                exitDurationMs = DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS,
+                            ),
+                        ),
+                        exit = exit,
+                        onSegmentCompleted = { completedCount++ },
+                    ) {
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.tutorialTarget(ScaffoldTestTargetKey.PRIMARY_ACTION),
+                        ) {
+                            Text("Primary")
+                        }
+                    }
+                }
+            }
+
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Step 1").assertIsDisplayed()
+
+            currentStep = null
+            exit = TutorialSegmentExit.COMPLETED
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(50L)
+
+            assertEquals(0, completedCount)
+
+            composeRule.mainClock.advanceTimeBy(DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS.toLong())
+            composeRule.waitForIdle()
+
+            assertEquals(1, completedCount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun consumesLocalTutorialOverlayConfigByDefault() {
+        var scrimDrawCount = 0
+        val providedConfig = TutorialOverlayConfig(
+            scrimEffect = TutorialScrimEffect { _, _, _, _ ->
+                scrimDrawCount++
+            },
+            motion = TutorialMotionSpec.Instant,
+        )
+
+        composeRule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalTutorialOverlayConfig provides providedConfig) {
+                    TutorialSegmentScaffold(
+                        currentStep = ScaffoldTestStep.FIRST,
+                        tooltipContent = {
+                            TutorialTooltipContent(
+                                title = "Step 1",
+                                description = "Uses local config",
+                            )
+                        },
+                        onNextClick = {},
+                        onDismissClick = {},
+                    ) {
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.tutorialTarget(ScaffoldTestTargetKey.PRIMARY_ACTION),
+                        ) {
+                            Text("Primary")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertTrue(scrimDrawCount > 0)
         }
     }
 }

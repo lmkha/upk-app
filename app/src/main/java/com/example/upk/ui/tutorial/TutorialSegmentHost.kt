@@ -1,6 +1,7 @@
 package com.example.upk.ui.tutorial
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -11,8 +12,9 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
+import com.example.upk.core.ui.tutorial.LocalTutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.TutorialOverlayConfig
 import com.example.upk.core.ui.tutorial.TutorialProgress
-import com.example.upk.core.ui.tutorial.resolveTutorialSettleDelayMs
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
 
@@ -33,6 +35,9 @@ internal data class TutorialFlowGraphConfig(
     val segmentConditions: List<TutorialSegmentCondition> = List(segmentRoutes.size) {
         AlwaysEnabledTutorialSegmentCondition
     },
+    val segmentOverlayConfigs: List<TutorialOverlayConfig> = List(segmentRoutes.size) {
+        TutorialOverlayConfig.Default
+    },
 ) {
     init {
         require(segmentRoutes.isNotEmpty()) { "segmentRoutes must not be empty" }
@@ -41,6 +46,9 @@ internal data class TutorialFlowGraphConfig(
         }
         require(segmentRoutes.size == segmentConditions.size) {
             "segmentRoutes and segmentConditions must have the same size"
+        }
+        require(segmentRoutes.size == segmentOverlayConfigs.size) {
+            "segmentRoutes and segmentOverlayConfigs must have the same size"
         }
         require(segmentStepCounts.all { it > 0 }) {
             "Each segment step count must be positive"
@@ -71,10 +79,7 @@ internal data class TutorialSegmentBindings(
     val onSkipped: () -> Unit,
     val onPreviousSegment: () -> Unit,
     val onStepChanged: (Int) -> Unit,
-) {
-    val settleDelayMs: Long
-        get() = resolveTutorialSettleDelayMs(isSegmentTransition)
-}
+)
 
 internal sealed interface TutorialSegmentNavigationAction<out T : Any> {
     data object None : TutorialSegmentNavigationAction<Nothing>
@@ -134,6 +139,7 @@ internal fun TutorialSegmentHost(
         coordinator = coordinator,
         segmentIndex = segmentIndex,
         segmentRoutes = config.segmentRoutes,
+        overlayConfig = config.segmentOverlayConfigs[segmentIndex],
         onNavigateToSegment = { targetRoute ->
             navController.navigate(targetRoute) {
                 popUpTo(currentRoute) {
@@ -159,6 +165,7 @@ internal fun <T : Any> TutorialSegmentHost(
     segmentRoutes: List<T>,
     onNavigateToSegment: (T) -> Unit,
     onExitFlow: () -> Unit,
+    overlayConfig: TutorialOverlayConfig = TutorialOverlayConfig.Default,
     content: @Composable (TutorialSegmentBindings) -> Unit,
 ) {
     require(segmentIndex in segmentRoutes.indices) {
@@ -253,5 +260,22 @@ internal fun <T : Any> TutorialSegmentHost(
         )
     }
 
-    content(bindings)
+    val effectiveSettleDelayMs = if (coordinatorState.isSegmentTransition) {
+        overlayConfig.motion.segmentHandoffSettleDelayMs
+    } else {
+        overlayConfig.motion.settleDelayMs
+    }
+    val resolvedOverlayConfig = remember(overlayConfig, effectiveSettleDelayMs) {
+        if (overlayConfig.motion.settleDelayMs == effectiveSettleDelayMs) {
+            overlayConfig
+        } else {
+            overlayConfig.copy(
+                motion = overlayConfig.motion.copy(settleDelayMs = effectiveSettleDelayMs),
+            )
+        }
+    }
+
+    CompositionLocalProvider(LocalTutorialOverlayConfig provides resolvedOverlayConfig) {
+        content(bindings)
+    }
 }

@@ -8,9 +8,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.upk.core.ui.R as CoreUiR
-import com.example.upk.core.ui.tutorial.DEFAULT_TUTORIAL_SETTLE_DELAY_MS
 import com.example.upk.core.ui.tutorial.TutorialProgress
-import com.example.upk.core.ui.tutorial.TutorialSegmentEffects
 import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
 import com.example.upk.core.ui.tutorial.TutorialTooltipContent
 import com.example.upk.home.ui.HomeContent
@@ -26,7 +24,6 @@ fun HomeOpenSettingsTutorialScreen(
     startAtLastStep: Boolean = false,
     onPreviousSegment: () -> Unit = {},
     onStepChanged: (Int) -> Unit = {},
-    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
     viewModel: HomeOpenSettingsTutorialViewModel = hiltViewModel<
         HomeOpenSettingsTutorialViewModel,
         HomeOpenSettingsTutorialViewModel.Factory,
@@ -41,22 +38,16 @@ fun HomeOpenSettingsTutorialScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    TutorialSegmentEffects(
-        exit = uiState.exit,
-        currentStepIndex = uiState.currentStepIndex,
-        onSegmentCompleted = onSegmentCompleted,
-        onSkipped = onSkipped,
-        onPreviousSegment = onPreviousSegment,
-        onStepChanged = onStepChanged,
-    )
-
     HomeOpenSettingsTutorialContent(
         uiState = uiState,
         onIntent = viewModel::onIntent,
         modifier = modifier,
         progress = progress,
         isFinalSegment = isFinalSegment,
-        settleDelayMs = settleDelayMs,
+        onSegmentCompleted = onSegmentCompleted,
+        onSkipped = onSkipped,
+        onPreviousSegment = onPreviousSegment,
+        onStepChanged = onStepChanged,
     )
 }
 
@@ -67,7 +58,10 @@ internal fun HomeOpenSettingsTutorialContent(
     modifier: Modifier = Modifier,
     progress: TutorialProgress? = null,
     isFinalSegment: Boolean = true,
-    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+    onSegmentCompleted: () -> Unit = {},
+    onSkipped: () -> Unit = {},
+    onPreviousSegment: () -> Unit = {},
+    onStepChanged: (Int) -> Unit = {},
 ) {
     val previousLabel = if (uiState.canGoBack) {
         stringResource(CoreUiR.string.tutorial_action_previous)
@@ -89,7 +83,12 @@ internal fun HomeOpenSettingsTutorialContent(
         modifier = modifier,
         canGoBack = uiState.canGoBack,
         onPreviousClick = { onIntent(HomeOpenSettingsTutorialIntent.PreviousClicked) },
-        settleDelayMs = settleDelayMs,
+        exit = uiState.exit,
+        currentStepIndex = uiState.currentStepIndex,
+        onSegmentCompleted = onSegmentCompleted,
+        onSkipped = onSkipped,
+        onPreviousSegment = onPreviousSegment,
+        onStepChanged = onStepChanged,
     ) {
         HomeContent(
             onNavigateToSettings = {

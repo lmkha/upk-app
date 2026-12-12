@@ -1,6 +1,9 @@
 package com.example.upk.ui.tutorial
 
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
+import com.example.upk.core.ui.tutorial.TutorialMotionSpec
+import com.example.upk.core.ui.tutorial.TutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.TutorialScrimEffect
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
 import org.junit.Assert.assertEquals
@@ -253,5 +256,42 @@ class TutorialFlowGraphDslTest {
                 com.example.upk.core.domain.tutorial.TutorialSessionSnapshot.Empty.withValue(bonusKey, true),
             ),
         )
+    }
+
+    // ---------- Overlay config inheritance & per-segment override ----------
+
+    @Test
+    fun `segments inherit flow overlayConfig unless overridden per segment`() {
+        val flowConfig = TutorialOverlayConfig(
+            scrimEffect = TutorialScrimEffect.Fade,
+            motion = TutorialMotionSpec(enterDurationMs = 200),
+        )
+        val segmentOverride = TutorialOverlayConfig(
+            scrimEffect = TutorialScrimEffect.ExpandFromTarget,
+            motion = TutorialMotionSpec.Instant,
+        )
+        val builder = TutorialFlowGraphBuilder(
+            flow = testFlow,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+            defaultOverlayConfig = flowConfig,
+        )
+        builder.registerSegmentSpec(
+            route = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+            stepCount = 4,
+        )
+        builder.registerSegmentSpec(
+            route = Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+            stepCount = 1,
+            overlayConfig = segmentOverride,
+        )
+
+        val definition = builder.build()
+
+        assertEquals(
+            listOf(flowConfig, segmentOverride),
+            definition.config.segmentOverlayConfigs,
+        )
+        assertEquals(flowConfig, definition.segments[0].overlayConfig)
+        assertEquals(segmentOverride, definition.segments[1].overlayConfig)
     }
 }
