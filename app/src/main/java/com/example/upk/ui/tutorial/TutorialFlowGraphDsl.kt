@@ -8,6 +8,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
+import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
 
@@ -20,6 +21,7 @@ internal data class TutorialSegmentSpec(
     val index: Int,
     val route: Destination.Screen,
     val stepCount: Int,
+    val isEnabled: TutorialSegmentCondition = AlwaysEnabledTutorialSegmentCondition,
 ) {
     init {
         require(index >= 0) { "segment index must be non-negative" }
@@ -45,16 +47,20 @@ internal class TutorialFlowGraphBuilder(
     fun registerSegmentSpec(
         route: Destination.Screen,
         stepCount: Int,
+        isEnabled: ((TutorialSessionSnapshot) -> Boolean)? = null,
     ) {
         addSegment(
             route = route,
             stepCount = stepCount,
+            isEnabled = isEnabled?.let(::TutorialSegmentCondition)
+                ?: AlwaysEnabledTutorialSegmentCondition,
         ) { _, _, _, _ -> }
     }
 
     internal fun addSegment(
         route: Destination.Screen,
         stepCount: Int,
+        isEnabled: TutorialSegmentCondition,
         registerDestination: (NavGraphBuilder, NavHostController, TutorialFlowGraphConfig, Int) -> Unit,
     ) {
         require(segments.none { it.route == route }) {
@@ -64,6 +70,7 @@ internal class TutorialFlowGraphBuilder(
             index = segments.size,
             route = route,
             stepCount = stepCount,
+            isEnabled = isEnabled,
         )
         destinationRegistrations += registerDestination
     }
@@ -71,11 +78,14 @@ internal class TutorialFlowGraphBuilder(
     inline fun <reified Route : Destination.Screen> segment(
         route: Route,
         stepCount: Int,
+        noinline isEnabled: ((TutorialSessionSnapshot) -> Boolean)? = null,
         noinline content: @Composable (TutorialSegmentBindings) -> Unit,
     ) {
         addSegment(
             route = route,
             stepCount = stepCount,
+            isEnabled = isEnabled?.let(::TutorialSegmentCondition)
+                ?: AlwaysEnabledTutorialSegmentCondition,
         ) { navGraphBuilder, navController, config, segmentIndex ->
             navGraphBuilder.composable<Route> { backStackEntry ->
                 TutorialSegmentHost(
@@ -91,15 +101,22 @@ internal class TutorialFlowGraphBuilder(
 
     fun build(): TutorialFlowGraphDefinition {
         require(segments.isNotEmpty()) { "Tutorial flow must declare at least one segment" }
+        val startSegment = segments.firstOrNull { segment ->
+            segment.isEnabled.isEnabled(TutorialSessionSnapshot.Empty)
+        }
+        requireNotNull(startSegment) {
+            "Tutorial flow must have at least one enabled segment"
+        }
         val config = TutorialFlowGraphConfig(
             flow = flow,
             graphRoute = graphRoute,
             segmentRoutes = segments.map { it.route },
             segmentStepCounts = segments.map { it.stepCount },
+            segmentConditions = segments.map { it.isEnabled },
         )
         return TutorialFlowGraphDefinition(
             config = config,
-            startDestination = segments.first().route,
+            startDestination = startSegment.route,
             segments = segments.toList(),
         )
     }

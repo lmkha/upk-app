@@ -1,5 +1,6 @@
 package com.example.upk.ui.tutorial
 
+import com.example.upk.core.domain.tutorial.TutorialSessionKey
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
 import org.junit.Assert.assertEquals
@@ -175,6 +176,80 @@ class TutorialFlowGraphDslTest {
         builder.registerSegmentSpec(
             route = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
             stepCount = 1,
+        )
+    }
+
+    // ---------- Conditional segments ----------
+
+    @Test
+    fun `derives startDestination from first enabled segment when leading segment is disabled`() {
+        val builder = TutorialFlowGraphBuilder(
+            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+        )
+        builder.registerSegmentSpec(
+            route = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+            stepCount = 4,
+            isEnabled = { false },
+        )
+        builder.registerSegmentSpec(
+            route = Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+            stepCount = 1,
+        )
+
+        val definition = builder.build()
+
+        assertEquals(
+            Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+            definition.startDestination,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `building when all segments are initially disabled throws IllegalArgumentException`() {
+        val builder = TutorialFlowGraphBuilder(
+            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+        )
+        builder.registerSegmentSpec(
+            route = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+            stepCount = 4,
+            isEnabled = { false },
+        )
+
+        builder.build()
+    }
+
+    @Test
+    fun `propagates segment conditions into config descriptors`() {
+        val bonusKey = TutorialSessionKey(name = "bonus", defaultValue = false)
+        val builder = TutorialFlowGraphBuilder(
+            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+        )
+        builder.registerSegmentSpec(
+            route = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+            stepCount = 4,
+        )
+        builder.registerSegmentSpec(
+            route = Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+            stepCount = 2,
+            isEnabled = { session -> session.getOrDefault(bonusKey, false) },
+        )
+
+        val definition = builder.build()
+        val descriptors = definition.config.segmentDescriptors
+
+        assertEquals(2, descriptors.size)
+        assertEquals(4, descriptors[0].stepCount)
+        assertEquals(true, descriptors[0].isEnabled.isEnabled(com.example.upk.core.domain.tutorial.TutorialSessionSnapshot.Empty))
+        assertEquals(2, descriptors[1].stepCount)
+        assertEquals(false, descriptors[1].isEnabled.isEnabled(com.example.upk.core.domain.tutorial.TutorialSessionSnapshot.Empty))
+        assertEquals(
+            true,
+            descriptors[1].isEnabled.isEnabled(
+                com.example.upk.core.domain.tutorial.TutorialSessionSnapshot.Empty.withValue(bonusKey, true),
+            ),
         )
     }
 }

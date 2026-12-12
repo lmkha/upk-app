@@ -222,6 +222,50 @@ class TutorialSegmentNavigationTest {
         assertEquals(TutorialSegmentNavigationAction.ExitFlow, action)
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun `mismatched segmentRoutes and segmentConditions sizes throws IllegalArgumentException`() {
+        TutorialFlowGraphConfig(
+            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+            segmentRoutes = listOf(
+                Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+                Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+            ),
+            segmentStepCounts = listOf(4, 1),
+            segmentConditions = listOf(AlwaysEnabledTutorialSegmentCondition),
+        )
+    }
+
+    @Test
+    fun `resolves navigation skipping disabled middle segment forward and backward`() {
+        val routes = listOf("seg_0", "seg_1", "seg_2")
+        val forwardState = TutorialFlowUiState(
+            activeSegmentIndex = 2,
+            segmentStepCounts = listOf(3, 4, 2),
+            enabledSegmentIndices = listOf(0, 2),
+        )
+        val backwardState = TutorialFlowUiState(
+            activeSegmentIndex = 0,
+            segmentStepCounts = listOf(3, 4, 2),
+            enabledSegmentIndices = listOf(0, 2),
+            enterAtLastStep = true,
+        )
+
+        val forwardAction = resolveTutorialSegmentNavigation(
+            state = forwardState,
+            segmentIndex = 0,
+            segmentRoutes = routes,
+        )
+        val backwardAction = resolveTutorialSegmentNavigation(
+            state = backwardState,
+            segmentIndex = 2,
+            segmentRoutes = routes,
+        )
+
+        assertEquals(TutorialSegmentNavigationAction.NavigateToSegment("seg_2"), forwardAction)
+        assertEquals(TutorialSegmentNavigationAction.NavigateToSegment("seg_0"), backwardAction)
+    }
+
     @Test
     fun `returns None when activeSegmentIndex is out of bounds`() {
         val routes = listOf(
