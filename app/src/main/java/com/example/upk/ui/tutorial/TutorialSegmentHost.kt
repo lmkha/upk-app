@@ -15,14 +15,20 @@ import com.example.upk.ui.navigation.Destination
 
 internal data class TutorialFlowGraphConfig(
     val flow: TutorialFlow,
-    val graphRoute: Destination,
-    val segmentRoutes: List<Destination>,
+    val graphRoute: Destination.Graph,
+    val segmentRoutes: List<Destination.Screen>,
     val segmentStepCounts: List<Int>,
 ) {
     init {
         require(segmentRoutes.isNotEmpty()) { "segmentRoutes must not be empty" }
         require(segmentRoutes.size == segmentStepCounts.size) {
             "segmentRoutes and segmentStepCounts must have the same size"
+        }
+        require(segmentStepCounts.all { it > 0 }) {
+            "Each segment step count must be positive"
+        }
+        require(segmentRoutes.distinct().size == segmentRoutes.size) {
+            "segmentRoutes must not contain duplicate routes"
         }
     }
 }

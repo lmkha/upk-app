@@ -53,6 +53,32 @@ class TutorialSegmentNavigationTest {
         )
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun `non-positive step count throws IllegalArgumentException`() {
+        TutorialFlowGraphConfig(
+            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+            segmentRoutes = listOf(
+                Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+                Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+            ),
+            segmentStepCounts = listOf(4, 0),
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `duplicate segment routes throws IllegalArgumentException`() {
+        TutorialFlowGraphConfig(
+            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+            segmentRoutes = listOf(
+                Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+                Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+            ),
+            segmentStepCounts = listOf(4, 1),
+        )
+    }
+
     // ---------- Segment navigation resolution ----------
 
     @Test
