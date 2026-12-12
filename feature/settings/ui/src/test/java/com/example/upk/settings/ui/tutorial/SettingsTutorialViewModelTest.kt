@@ -1,48 +1,62 @@
 package com.example.upk.settings.ui.tutorial
 
+import com.example.upk.core.domain.tutorial.TutorialSegmentExit
 import com.example.upk.settings.domain.models.ThemeMode
-import com.example.upk.settings.ui.FakeTutorialRepository
-import com.example.upk.settings.ui.MainDispatcherRule
 import com.example.upk.settings.ui.SettingsIntent
-import com.example.upk.tutorial.domain.models.TutorialFlow
-import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Before
-import org.junit.Rule
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsTutorialViewModelTest {
 
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
-
-    private lateinit var tutorialRepository: FakeTutorialRepository
-
-    @Before
-    fun setUp() {
-        tutorialRepository = FakeTutorialRepository()
-    }
-
-    private fun createViewModel() = SettingsTutorialViewModel(
-        completeTutorialUseCase = CompleteTutorialUseCase(tutorialRepository),
+    private fun createViewModel(
+        startAtLastStep: Boolean = false,
+        canGoBackToPreviousSegment: Boolean = false,
+    ) = SettingsTutorialViewModel(
+        startAtLastStep = startAtLastStep,
+        canGoBackToPreviousSegment = canGoBackToPreviousSegment,
     )
+
+    // ---------- Initial state ----------
 
     @Test
     fun `initial state starts at SELECT_DARK with SYSTEM sample theme`() {
         val viewModel = createViewModel()
 
         val state = viewModel.uiState.value
+
         assertEquals(SettingsTutorialStep.SELECT_DARK, state.currentStep)
+        assertEquals(0, state.currentStepIndex)
         assertEquals(ThemeMode.SYSTEM, state.sampleState.themeMode)
         assertFalse(state.sampleState.isLoading)
+        assertFalse(state.canGoBack)
         assertNull(state.exit)
     }
 
     @Test
-    fun `completing all 4 steps continues to home without marking flow completed yet`() = runTest {
+    fun `startAtLastStep initializes at TAP_BACK with canGoBack true`() {
+        val viewModel = createViewModel(startAtLastStep = true)
+
+        val state = viewModel.uiState.value
+
+        assertEquals(SettingsTutorialStep.TAP_BACK, state.currentStep)
+        assertEquals(3, state.currentStepIndex)
+        assertEquals(ThemeMode.SYSTEM, state.sampleState.themeMode)
+        assertTrue(state.canGoBack)
+        assertNull(state.exit)
+    }
+
+    @Test
+    fun `SETTINGS_TUTORIAL_STEP_COUNT matches SettingsTutorialStep entries size`() {
+        assertEquals(SettingsTutorialStep.entries.size, SETTINGS_TUTORIAL_STEP_COUNT)
+    }
+
+    // ---------- Forward progression ----------
+
+    @Test
+    fun `completing all 4 steps via actions emits COMPLETED exit`() {
         val viewModel = createViewModel()
 
         viewModel.onIntent(
@@ -64,14 +78,14 @@ class SettingsTutorialViewModelTest {
         assertEquals(SettingsTutorialStep.TAP_BACK, viewModel.uiState.value.currentStep)
 
         viewModel.onIntent(SettingsTutorialIntent.BackClicked)
+
         val finalState = viewModel.uiState.value
         assertNull(finalState.currentStep)
-        assertEquals(SettingsTutorialExit.CONTINUE_TO_HOME, finalState.exit)
-        assertEquals(0, tutorialRepository.markCompletedCallCount)
+        assertEquals(TutorialSegmentExit.COMPLETED, finalState.exit)
     }
 
     @Test
-    fun `selecting non-matching theme updates sample state without advancing step`() = runTest {
+    fun `selecting non-matching theme updates sample state without advancing step`() {
         val viewModel = createViewModel()
 
         viewModel.onIntent(
@@ -82,22 +96,20 @@ class SettingsTutorialViewModelTest {
         assertEquals(ThemeMode.LIGHT, state.sampleState.themeMode)
         assertEquals(SettingsTutorialStep.SELECT_DARK, state.currentStep)
         assertNull(state.exit)
-        assertEquals(0, tutorialRepository.markCompletedCallCount)
     }
 
     @Test
-    fun `BackClicked is ignored on non-matching steps`() = runTest {
+    fun `BackClicked is ignored on non-matching steps`() {
         val viewModel = createViewModel()
 
         viewModel.onIntent(SettingsTutorialIntent.BackClicked)
 
         assertEquals(SettingsTutorialStep.SELECT_DARK, viewModel.uiState.value.currentStep)
         assertNull(viewModel.uiState.value.exit)
-        assertEquals(0, tutorialRepository.markCompletedCallCount)
     }
 
     @Test
-    fun `clicking Next advances through all 4 steps and continues to home`() = runTest {
+    fun `clicking Next advances through all 4 steps and emits COMPLETED`() {
         val viewModel = createViewModel()
 
         viewModel.onIntent(SettingsTutorialIntent.NextClicked)
@@ -114,32 +126,58 @@ class SettingsTutorialViewModelTest {
 
         viewModel.onIntent(SettingsTutorialIntent.NextClicked)
         assertNull(viewModel.uiState.value.currentStep)
-        assertEquals(SettingsTutorialExit.CONTINUE_TO_HOME, viewModel.uiState.value.exit)
-        assertEquals(0, tutorialRepository.markCompletedCallCount)
+        assertEquals(TutorialSegmentExit.COMPLETED, viewModel.uiState.value.exit)
+    }
+
+    // ---------- Backward progression & skip ----------
+
+    @Test
+    fun `clicking Previous moves backward through steps and restores sample theme`() {
+        val viewModel = createViewModel(startAtLastStep = true)
+
+        viewModel.onIntent(SettingsTutorialIntent.PreviousClicked)
+        assertEquals(SettingsTutorialStep.SELECT_SYSTEM, viewModel.uiState.value.currentStep)
+        assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.sampleState.themeMode)
+
+        viewModel.onIntent(SettingsTutorialIntent.PreviousClicked)
+        assertEquals(SettingsTutorialStep.SELECT_LIGHT, viewModel.uiState.value.currentStep)
+        assertEquals(ThemeMode.DARK, viewModel.uiState.value.sampleState.themeMode)
+
+        viewModel.onIntent(SettingsTutorialIntent.PreviousClicked)
+        assertEquals(SettingsTutorialStep.SELECT_DARK, viewModel.uiState.value.currentStep)
+        assertEquals(ThemeMode.SYSTEM, viewModel.uiState.value.sampleState.themeMode)
+        assertNull(viewModel.uiState.value.exit)
     }
 
     @Test
-    fun `clicking Skip finishes immediately and persists completion`() = runTest {
+    fun `clicking Previous on first step is ignored when canGoBackToPreviousSegment is false`() {
+        val viewModel = createViewModel(canGoBackToPreviousSegment = false)
+
+        viewModel.onIntent(SettingsTutorialIntent.PreviousClicked)
+
+        assertEquals(SettingsTutorialStep.SELECT_DARK, viewModel.uiState.value.currentStep)
+        assertNull(viewModel.uiState.value.exit)
+    }
+
+    @Test
+    fun `clicking Previous on first step emits PREVIOUS exit when canGoBackToPreviousSegment is true`() {
+        val viewModel = createViewModel(canGoBackToPreviousSegment = true)
+
+        viewModel.onIntent(SettingsTutorialIntent.PreviousClicked)
+
+        val state = viewModel.uiState.value
+        assertNull(state.currentStep)
+        assertEquals(TutorialSegmentExit.PREVIOUS, state.exit)
+    }
+
+    @Test
+    fun `clicking Skip emits SKIPPED exit`() {
         val viewModel = createViewModel()
 
         viewModel.onIntent(SettingsTutorialIntent.SkipClicked)
 
         val state = viewModel.uiState.value
         assertNull(state.currentStep)
-        assertEquals(SettingsTutorialExit.SKIPPED, state.exit)
-        assertEquals(1, tutorialRepository.markCompletedCallCount)
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.version, tutorialRepository.lastMarkedVersion)
-    }
-
-    @Test
-    fun `skip still exits tutorial when persistence fails`() = runTest {
-        tutorialRepository.markCompletedError = RuntimeException("Disk full")
-        val viewModel = createViewModel()
-
-        viewModel.onIntent(SettingsTutorialIntent.SkipClicked)
-
-        assertEquals(SettingsTutorialExit.SKIPPED, viewModel.uiState.value.exit)
-        assertNull(viewModel.uiState.value.currentStep)
+        assertEquals(TutorialSegmentExit.SKIPPED, state.exit)
     }
 }

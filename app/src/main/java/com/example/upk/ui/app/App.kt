@@ -71,7 +71,7 @@ fun App(
                 }
                 composable<Destination.SettingsGraph.AppearanceTutorial> {
                     SettingsTutorialScreen(
-                        onContinueToHome = {
+                        onSegmentCompleted = {
                             navController.navigate(Destination.SettingsGraph.AppearanceHomeTutorial) {
                                 popUpTo<Destination.SettingsGraph.AppearanceTutorial> {
                                     inclusive = true
