@@ -57,6 +57,8 @@ fun <Step : TutorialSegmentStep> TutorialSegmentScaffold(
     modifier: Modifier = Modifier,
     canGoBack: Boolean = false,
     onPreviousClick: (() -> Unit)? = null,
+    backBehavior: TutorialBackBehavior = TutorialBackBehavior.STEP_BACK_OR_DISMISS,
+    onRequestScrollToTarget: ((Step) -> Unit)? = null,
     settleDelayMs: Long = 80L,
     exit: TutorialSegmentExit? = null,
     currentStepIndex: Int? = null,
@@ -76,6 +78,13 @@ fun <Step : TutorialSegmentStep> TutorialSegmentScaffold(
     )
 
     val overlayState = rememberTutorialOverlayState()
+    val currentStepState by rememberUpdatedState(currentStep)
+
+    LaunchedEffect(currentStep) {
+        currentStep?.let { step ->
+            overlayState.bringIntoView(step.targetKey)
+        }
+    }
 
     CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -88,6 +97,12 @@ fun <Step : TutorialSegmentStep> TutorialSegmentScaffold(
                 onNextClick = onNextClick,
                 onDismissClick = onDismissClick,
                 onPreviousClick = if (canGoBack) onPreviousClick else null,
+                backBehavior = backBehavior,
+                onRequestScrollToTarget = onRequestScrollToTarget?.let { callback ->
+                    { _ ->
+                        currentStepState?.let(callback)
+                    }
+                },
                 settleDelayMs = settleDelayMs,
             )
         }

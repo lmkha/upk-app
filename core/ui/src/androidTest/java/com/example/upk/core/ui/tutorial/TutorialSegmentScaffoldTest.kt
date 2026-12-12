@@ -213,4 +213,33 @@ class TutorialSegmentScaffoldTest {
             assertEquals(1, previousSegmentCount)
         }
     }
+
+    @Test
+    fun forwardsOnRequestScrollToTargetWhenTargetIsNotComposed() {
+        val requestedSteps = mutableListOf<ScaffoldTestStep>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                TutorialSegmentScaffold(
+                    currentStep = ScaffoldTestStep.FIRST,
+                    tooltipContent = {
+                        TutorialTooltipContent(
+                            title = "Step 1",
+                            description = "Missing target",
+                        )
+                    },
+                    onNextClick = {},
+                    onDismissClick = {},
+                    onRequestScrollToTarget = { requestedSteps.add(it) },
+                    settleDelayMs = 0L,
+                ) {
+                    Text("No target attached")
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(ScaffoldTestStep.FIRST), requestedSteps)
+        }
+    }
 }

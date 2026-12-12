@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.upk.core.ui.R as CoreUiR
 import com.example.upk.core.ui.tutorial.TutorialProgress
 import com.example.upk.core.ui.tutorial.TutorialSegmentEffects
 import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
@@ -64,13 +66,19 @@ internal fun HomeOpenSettingsTutorialContent(
     isFinalSegment: Boolean = true,
     settleDelayMs: Long = 80L,
 ) {
+    val previousLabel = if (uiState.canGoBack) {
+        stringResource(CoreUiR.string.tutorial_action_previous)
+    } else {
+        null
+    }
+
     TutorialSegmentScaffold(
         currentStep = uiState.currentStep,
         tooltipContent = { step ->
             step.toTooltipContent(
                 isFinalSegment = isFinalSegment,
                 progress = progress,
-                canGoBack = uiState.canGoBack,
+                previousLabel = previousLabel,
             )
         },
         onNextClick = { onIntent(HomeOpenSettingsTutorialIntent.NextClicked) },
@@ -92,16 +100,13 @@ internal fun HomeOpenSettingsTutorialContent(
 private fun HomeOpenSettingsTutorialStep.toTooltipContent(
     isFinalSegment: Boolean,
     progress: TutorialProgress?,
-    canGoBack: Boolean,
-): TutorialTooltipContent {
-    val previousLabel = if (canGoBack) "Previous" else null
-    return when (this) {
-        HomeOpenSettingsTutorialStep.OPEN_SETTINGS -> TutorialTooltipContent(
-            title = "Open Settings",
-            description = "Tap Open Settings anytime to adjust your preferences.",
-            nextLabel = if (isFinalSegment) "Done" else "Next",
-            previousLabel = previousLabel,
-            progress = progress,
-        )
-    }
+    previousLabel: String?,
+): TutorialTooltipContent = when (this) {
+    HomeOpenSettingsTutorialStep.OPEN_SETTINGS -> TutorialTooltipContent(
+        title = "Open Settings",
+        description = "Tap Open Settings anytime to adjust your preferences.",
+        previousLabel = previousLabel,
+        progress = progress,
+        isFinalStep = isFinalSegment,
+    )
 }

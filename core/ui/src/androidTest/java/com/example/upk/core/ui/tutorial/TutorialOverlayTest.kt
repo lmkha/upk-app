@@ -1,5 +1,7 @@
 package com.example.upk.core.ui.tutorial
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +11,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -128,6 +136,142 @@ class TutorialOverlayTest {
         composeRule.onNodeWithText("Back").performClick()
 
         assertEquals(1, previousClicks)
+    }
+
+    @Test
+    fun resolvesDefaultNavigationLabelsFromResources() {
+        var isFinalStep by mutableStateOf(false)
+
+        composeRule.setContent {
+            MaterialTheme {
+                val overlayState = rememberTutorialOverlayState()
+                CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.tutorialTarget(TestTargetKey.PRIMARY_ACTION),
+                        ) {
+                            Text("Primary")
+                        }
+                        TutorialOverlay(
+                            stepKey = TestTargetKey.PRIMARY_ACTION,
+                            targetBoundsInWindow = overlayState.boundsFor(TestTargetKey.PRIMARY_ACTION),
+                            content = TutorialTooltipContent(
+                                title = "Tap primary action",
+                                description = "Use this button to start playback.",
+                                isFinalStep = isFinalStep,
+                            ),
+                            onNextClick = {},
+                            onDismissClick = {},
+                            settleDelayMs = 0L,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Next").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Close tutorial").assertIsDisplayed()
+
+        isFinalStep = true
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
+    }
+
+    @Test
+    fun exposesHeadingAndProgressAccessibilitySemantics() {
+        setTutorialContent(
+            progress = TutorialProgress(currentStep = 2, totalSteps = 5),
+        )
+
+        composeRule.onNodeWithText("Tap primary action")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        composeRule.onNodeWithText("2 / 5").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Step 2 of 5").assertIsDisplayed()
+    }
+
+    @Test
+    fun invokesOnRequestScrollToTargetWhenTargetBoundsAreNull() {
+        val requestedKeys = mutableListOf<Any>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                TutorialOverlay(
+                    stepKey = TestTargetKey.PRIMARY_ACTION,
+                    targetBoundsInWindow = null,
+                    content = TutorialTooltipContent(
+                        title = "Off-screen target",
+                        description = "Scroll to reveal target.",
+                    ),
+                    onNextClick = {},
+                    onDismissClick = {},
+                    onRequestScrollToTarget = { requestedKeys.add(it) },
+                    settleDelayMs = 0L,
+                )
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(listOf<Any>(TestTargetKey.PRIMARY_ACTION), requestedKeys)
+        }
+    }
+
+    @Test
+    fun systemBackFollowsBackBehaviorSetting() {
+        var backBehavior by mutableStateOf(TutorialBackBehavior.STEP_BACK_OR_DISMISS)
+        var previousClicks = 0
+        var dismissClicks = 0
+        var backDispatcher: OnBackPressedDispatcher? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                val overlayState = rememberTutorialOverlayState()
+                CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.tutorialTarget(TestTargetKey.PRIMARY_ACTION),
+                        ) {
+                            Text("Primary")
+                        }
+                        TutorialOverlay(
+                            stepKey = TestTargetKey.PRIMARY_ACTION,
+                            targetBoundsInWindow = overlayState.boundsFor(TestTargetKey.PRIMARY_ACTION),
+                            content = TutorialTooltipContent(
+                                title = "Tap primary action",
+                                description = "Use this button to start playback.",
+                                previousLabel = "Previous",
+                            ),
+                            onNextClick = {},
+                            onDismissClick = { dismissClicks++ },
+                            onPreviousClick = { previousClicks++ },
+                            backBehavior = backBehavior,
+                            settleDelayMs = 0L,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            backDispatcher?.onBackPressed()
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, previousClicks)
+            assertEquals(0, dismissClicks)
+        }
+
+        backBehavior = TutorialBackBehavior.ALWAYS_DISMISS
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            backDispatcher?.onBackPressed()
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, previousClicks)
+            assertEquals(1, dismissClicks)
+        }
     }
 
     private fun setTutorialContent(
