@@ -8,7 +8,7 @@ import com.example.upk.core.analytics.AppAnalyticsEvent
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.settings.domain.usecases.GetThemeModeUseCase
 import com.example.upk.settings.domain.usecases.UpdateThemeModeUseCase
-import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.settings.ui.tutorial.SettingsTutorialFlows
 import com.example.upk.tutorial.domain.usecases.ObserveTutorialCompletedUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -99,7 +99,7 @@ class SettingsViewModel @Inject constructor(
 
     private fun checkTutorialAutoLaunch() {
         viewModelScope.launch {
-            observeTutorialCompletedUseCase(TutorialFlow.SETTINGS_APPEARANCE)
+            observeTutorialCompletedUseCase(SettingsTutorialFlows.Appearance)
                 .take(1)
                 .catch { /* Do not auto-launch if tutorial preferences fail to load. */ }
                 .collect { isCompleted ->

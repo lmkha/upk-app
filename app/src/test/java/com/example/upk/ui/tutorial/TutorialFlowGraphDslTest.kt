@@ -8,12 +8,14 @@ import org.junit.Test
 
 class TutorialFlowGraphDslTest {
 
+    private val testFlow = TutorialFlow(key = "test_flow", version = 1)
+
     // ---------- Segment ordering and config derivation ----------
 
     @Test
     fun `builds config and derives startDestination from first declared segment`() {
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
         builder.registerSegmentSpec(
@@ -33,7 +35,7 @@ class TutorialFlowGraphDslTest {
         )
         assertEquals(
             TutorialFlowGraphConfig(
-                flow = TutorialFlow.SETTINGS_APPEARANCE,
+                flow = testFlow,
                 graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
                 segmentRoutes = listOf(
                     Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
@@ -63,7 +65,7 @@ class TutorialFlowGraphDslTest {
     @Test
     fun `supports single-segment flow`() {
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
         builder.registerSegmentSpec(
@@ -93,7 +95,7 @@ class TutorialFlowGraphDslTest {
     @Test
     fun `assigns sequential indices across three segments in declaration order`() {
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
         builder.registerSegmentSpec(
@@ -129,7 +131,7 @@ class TutorialFlowGraphDslTest {
     @Test(expected = IllegalArgumentException::class)
     fun `building without segments throws IllegalArgumentException`() {
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
 
@@ -139,7 +141,7 @@ class TutorialFlowGraphDslTest {
     @Test(expected = IllegalArgumentException::class)
     fun `zero step count throws IllegalArgumentException`() {
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
 
@@ -152,7 +154,7 @@ class TutorialFlowGraphDslTest {
     @Test(expected = IllegalArgumentException::class)
     fun `negative step count throws IllegalArgumentException`() {
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
 
@@ -165,7 +167,7 @@ class TutorialFlowGraphDslTest {
     @Test(expected = IllegalArgumentException::class)
     fun `duplicate segment route throws IllegalArgumentException`() {
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
         builder.registerSegmentSpec(
@@ -184,7 +186,7 @@ class TutorialFlowGraphDslTest {
     @Test
     fun `derives startDestination from first enabled segment when leading segment is disabled`() {
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
         builder.registerSegmentSpec(
@@ -208,7 +210,7 @@ class TutorialFlowGraphDslTest {
     @Test(expected = IllegalArgumentException::class)
     fun `building when all segments are initially disabled throws IllegalArgumentException`() {
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
         builder.registerSegmentSpec(
@@ -224,7 +226,7 @@ class TutorialFlowGraphDslTest {
     fun `propagates segment conditions into config descriptors`() {
         val bonusKey = TutorialSessionKey(name = "bonus", defaultValue = false)
         val builder = TutorialFlowGraphBuilder(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
         )
         builder.registerSegmentSpec(

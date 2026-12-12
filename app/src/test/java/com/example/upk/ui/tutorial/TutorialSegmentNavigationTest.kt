@@ -7,6 +7,8 @@ import org.junit.Test
 
 class TutorialSegmentNavigationTest {
 
+    private val testFlow = TutorialFlow(key = "test_flow", version = 1)
+
     // ---------- TutorialFlowGraphConfig validation ----------
 
     @Test
@@ -18,13 +20,13 @@ class TutorialSegmentNavigationTest {
         val stepCounts = listOf(4, 1)
 
         val config = TutorialFlowGraphConfig(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
             segmentRoutes = routes,
             segmentStepCounts = stepCounts,
         )
 
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE, config.flow)
+        assertEquals(testFlow, config.flow)
         assertEquals(Destination.SettingsGraph.AppearanceTutorialGraph, config.graphRoute)
         assertEquals(routes, config.segmentRoutes)
         assertEquals(stepCounts, config.segmentStepCounts)
@@ -33,7 +35,7 @@ class TutorialSegmentNavigationTest {
     @Test(expected = IllegalArgumentException::class)
     fun `empty segmentRoutes throws IllegalArgumentException`() {
         TutorialFlowGraphConfig(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
             segmentRoutes = emptyList(),
             segmentStepCounts = emptyList(),
@@ -43,7 +45,7 @@ class TutorialSegmentNavigationTest {
     @Test(expected = IllegalArgumentException::class)
     fun `mismatched segmentRoutes and segmentStepCounts sizes throws IllegalArgumentException`() {
         TutorialFlowGraphConfig(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
             segmentRoutes = listOf(
                 Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
@@ -56,7 +58,7 @@ class TutorialSegmentNavigationTest {
     @Test(expected = IllegalArgumentException::class)
     fun `non-positive step count throws IllegalArgumentException`() {
         TutorialFlowGraphConfig(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
             segmentRoutes = listOf(
                 Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
@@ -69,7 +71,7 @@ class TutorialSegmentNavigationTest {
     @Test(expected = IllegalArgumentException::class)
     fun `duplicate segment routes throws IllegalArgumentException`() {
         TutorialFlowGraphConfig(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
             segmentRoutes = listOf(
                 Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
@@ -225,7 +227,7 @@ class TutorialSegmentNavigationTest {
     @Test(expected = IllegalArgumentException::class)
     fun `mismatched segmentRoutes and segmentConditions sizes throws IllegalArgumentException`() {
         TutorialFlowGraphConfig(
-            flow = TutorialFlow.SETTINGS_APPEARANCE,
+            flow = testFlow,
             graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
             segmentRoutes = listOf(
                 Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,

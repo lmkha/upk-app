@@ -96,20 +96,28 @@ XxxTutorialScreen
 
 ## 3. Persistence, Versioning & Analytics
 
-Each flow is declared in `TutorialFlow` (`:feature:tutorial:domain`):
+Each flow is declared with `TutorialFlow` (`:feature:tutorial:domain`) in the module that owns it (for example, `SettingsTutorialFlows.Appearance` in `:feature:settings:ui`, or directly inside `<Flow>TutorialGraph.kt` in `:app` if the flow is not auto-launched from a feature ViewModel):
 
 ```kotlin
-enum class TutorialFlow(val key: String, val version: Int) {
-    PLAYER_SANDBOX(key = "player_sandbox", version = 1),
-    SOUND_EFFECTS(key = "sound_effects", version = 1),
-    SETTINGS_APPEARANCE(key = "settings_appearance", version = 1),
+// :feature:tutorial:domain
+data class TutorialFlow(
+    val key: String,
+    val version: Int,
+)
+
+// :feature:settings:ui
+object SettingsTutorialFlows {
+    val Appearance = TutorialFlow(
+        key = "settings_appearance",
+        version = 1,
+    )
 }
 ```
 
 - `ObserveTutorialCompletedUseCase(flow)` emits `true` when `storedVersion >= flow.version`.
 - `CompleteTutorialUseCase(flow)` saves `flow.version` for `flow.key` in Proto DataStore.
 - `ResetTutorialsUseCase()` clears all stored progress (useful for a debug/settings reset option).
-- **Re-showing after a major redesign:** bump `version` in `TutorialFlow` (e.g., `1 -> 2`). Existing users automatically see the updated tutorial once.
+- **Re-showing after a major redesign:** bump `version` on the feature's `TutorialFlow` constant (e.g., `1 -> 2`). Existing users automatically see the updated tutorial once.
 - **Safe persistence & centralized analytics (`TutorialFlowCoordinatorViewModel`):**
   - On final segment completion or flow skip, the coordinator guards against duplicate triggers with `isPersisting`, awaits `CompleteTutorialUseCase(flow)` (rethrowing `CancellationException`, ignoring non-cancellation persistence errors so the user can still exit), logs `AppAnalyticsEvent.TutorialCompleted(flow.key)` or `AppAnalyticsEvent.TutorialSkipped(flow.key, state.currentGlobalStep)` via `AnalyticsTracker`, and only then sets `isFlowExited = true`.
 
@@ -117,8 +125,8 @@ enum class TutorialFlow(val key: String, val version: Int) {
 
 ## 4. Adding a Tutorial Segment & Flow (5 Steps)
 
-### Step 1: Register the flow (`:feature:tutorial:domain`)
-Add an entry to `TutorialFlow` in `:feature:tutorial:domain`.
+### Step 1: Define the flow (owning feature or `:app`)
+Declare a `TutorialFlow(key = "...", version = 1)` constant in the owning feature (`:feature:<name>:ui/tutorial/<Feature>TutorialFlows.kt` if auto-launched, or directly inside `<Flow>TutorialGraph.kt` in `:app` otherwise) — never modify `:feature:tutorial:domain` when adding a new flow.
 
 - A feature `ui` module that provides a tutorial segment only needs `implementation(project(":core:ui"))`.
 - Add `implementation(project(":feature:tutorial:domain"))` **only** if that feature's production screen observes `ObserveTutorialCompletedUseCase` for auto-launch (for example, `:feature:settings:ui` observes auto-launch, while `:feature:home:ui` has no `:feature:tutorial:domain` dependency).
@@ -367,7 +375,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
 ) {
     tutorialFlowGraph(
         navController = navController,
-        flow = TutorialFlow.SETTINGS_APPEARANCE,
+        flow = SettingsTutorialFlows.Appearance,
         graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
     ) {
         segment(
@@ -418,7 +426,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
    - Configures smooth transitions: `150ms` `fadeIn`/`fadeOut` when entering or exiting the tutorial graph, and `120ms` `fadeIn` over `ExitTransition.KeepUntilTransitionsFinished` for in-flow segment handoffs paired with `bindings.settleDelayMs` (`0L` after handoff, `80L` on initial entry).
    - Scopes `TutorialFlowCoordinatorViewModel` to `navController.getBackStackEntry(config.graphRoute)`, navigates between enabled segments via `resolveTutorialSegmentNavigation`, and calls `navController.popBackStack(route = config.graphRoute, inclusive = true)` only once `isFlowExited == true`.
 5. **Attach the tutorial graph to its parent feature graph** in `app/.../ui/navigation/graphs/<Feature>Graph.kt` (e.g., calling `appearanceTutorialGraph(navController = navController)` inside `settingsGraph`).
-6. **Auto-launch first-time users** by observing `ObserveTutorialCompletedUseCase(TutorialFlow.XXX)` at the entry screen and navigating to `Destination.<Feature>Graph.<Flow>TutorialGraph`.
+6. **Auto-launch first-time users** by observing `ObserveTutorialCompletedUseCase(<Feature>TutorialFlows.Xxx)` at the entry screen and navigating to `Destination.<Feature>Graph.<Flow>TutorialGraph`.
 
 ---
 
@@ -428,7 +436,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
 - **Multi-screen tutorials:**
   - *Within the same feature:* keep a single sandbox screen and switch between stateless `XxxContent` composables inside `Box` using `AnimatedContent` with a fade-only `transitionSpec` (`fadeIn(tween(150)) togetherWith fadeOut(tween(150))` — avoid default `scaleIn` + delay so `boundsInWindow()` stays accurate) so `TutorialOverlay` stays mounted without flicker.
   - *Across different features (single logical flow):*
-    - Keep **one** `TutorialFlow` in `:feature:tutorial:domain` (do not add an extra auto-launched flow on secondary features).
+    - Keep **one** `TutorialFlow` owned by the entry feature (or `:app` graph) rather than adding an extra auto-launched flow on secondary features.
     - Name each secondary feature's segment by its **own capability**, rather than by the calling flow (e.g., `home.ui.tutorial.opensettings.HomeOpenSettingsTutorialScreen`, not a flow-coupled `tutorial/appearance/` package), reusing that screen's shared `XxxTutorialTarget` enum.
     - Keep secondary `:feature:*:ui` modules free of `:feature:tutorial:domain`; segments depend only on `:core:ui` (and `:core:domain` via `api`).
     - Wire all segments inside `app/.../ui/navigation/graphs/tutorial/<Flow>TutorialGraph.kt` using the `tutorialFlowGraph` DSL, `TutorialSegmentHost`, and graph-scoped `TutorialFlowCoordinatorViewModel`.

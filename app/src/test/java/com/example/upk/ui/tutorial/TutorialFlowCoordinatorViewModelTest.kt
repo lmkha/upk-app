@@ -19,6 +19,8 @@ import org.junit.Test
 
 class TutorialFlowCoordinatorViewModelTest {
 
+    private val testFlow = TutorialFlow(key = "test_flow", version = 1)
+
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
@@ -32,7 +34,7 @@ class TutorialFlowCoordinatorViewModelTest {
     }
 
     private fun createViewModel(
-        flow: TutorialFlow = TutorialFlow.SETTINGS_APPEARANCE,
+        flow: TutorialFlow = testFlow,
         segmentStepCounts: List<Int> = listOf(4, 1),
         segments: List<TutorialSegmentDescriptor> = segmentStepCounts.map {
             TutorialSegmentDescriptor(stepCount = it)
@@ -202,11 +204,11 @@ class TutorialFlowCoordinatorViewModelTest {
         val finalState = viewModel.uiState.value
         assertFalse(finalState.isPersisting)
         assertTrue(finalState.isFlowExited)
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.version, tutorialRepository.lastMarkedVersion)
+        assertEquals(testFlow.key, tutorialRepository.lastMarkedFlowKey)
+        assertEquals(testFlow.version, tutorialRepository.lastMarkedVersion)
         assertEquals(1, analyticsTracker.logEventCallCount)
         assertEquals(
-            AppAnalyticsEvent.TutorialCompleted(flowKey = TutorialFlow.SETTINGS_APPEARANCE.key),
+            AppAnalyticsEvent.TutorialCompleted(flowKey = testFlow.key),
             analyticsTracker.lastLoggedEvent,
         )
     }
@@ -240,7 +242,7 @@ class TutorialFlowCoordinatorViewModelTest {
         assertFalse(state.isPersisting)
         assertTrue(state.isFlowExited)
         assertEquals(
-            AppAnalyticsEvent.TutorialCompleted(flowKey = TutorialFlow.SETTINGS_APPEARANCE.key),
+            AppAnalyticsEvent.TutorialCompleted(flowKey = testFlow.key),
             analyticsTracker.lastLoggedEvent,
         )
     }
@@ -269,7 +271,7 @@ class TutorialFlowCoordinatorViewModelTest {
         assertEquals(1, analyticsTracker.logEventCallCount)
         assertEquals(
             AppAnalyticsEvent.TutorialSkipped(
-                flowKey = TutorialFlow.SETTINGS_APPEARANCE.key,
+                flowKey = testFlow.key,
                 stepIndex = 3,
             ),
             analyticsTracker.lastLoggedEvent,
@@ -288,7 +290,7 @@ class TutorialFlowCoordinatorViewModelTest {
         assertTrue(state.isFlowExited)
         assertEquals(
             AppAnalyticsEvent.TutorialSkipped(
-                flowKey = TutorialFlow.SETTINGS_APPEARANCE.key,
+                flowKey = testFlow.key,
                 stepIndex = 1,
             ),
             analyticsTracker.lastLoggedEvent,
@@ -402,7 +404,7 @@ class TutorialFlowCoordinatorViewModelTest {
         assertTrue(finalState.isFlowExited)
         assertEquals(1, tutorialRepository.markCompletedCallCount)
         assertEquals(
-            AppAnalyticsEvent.TutorialCompleted(flowKey = TutorialFlow.SETTINGS_APPEARANCE.key),
+            AppAnalyticsEvent.TutorialCompleted(flowKey = testFlow.key),
             analyticsTracker.lastLoggedEvent,
         )
     }

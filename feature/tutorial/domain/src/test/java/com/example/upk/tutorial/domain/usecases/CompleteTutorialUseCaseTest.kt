@@ -9,6 +9,8 @@ import org.junit.Test
 
 class CompleteTutorialUseCaseTest {
 
+    private val sampleFlow = TutorialFlow(key = "sample_flow", version = 1)
+
     private lateinit var repository: FakeTutorialRepository
     private lateinit var useCase: CompleteTutorialUseCase
 
@@ -20,10 +22,10 @@ class CompleteTutorialUseCaseTest {
 
     @Test
     fun `marks flow completed with its current key and version`() = runBlocking {
-        useCase(TutorialFlow.PLAYER_SANDBOX)
+        useCase(sampleFlow)
 
         assertEquals(1, repository.markCompletedCallCount)
-        assertEquals(TutorialFlow.PLAYER_SANDBOX.key, repository.lastMarkedFlowKey)
-        assertEquals(TutorialFlow.PLAYER_SANDBOX.version, repository.lastMarkedVersion)
+        assertEquals(sampleFlow.key, repository.lastMarkedFlowKey)
+        assertEquals(sampleFlow.version, repository.lastMarkedVersion)
     }
 }

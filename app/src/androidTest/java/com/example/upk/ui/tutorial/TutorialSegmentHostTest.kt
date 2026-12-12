@@ -24,6 +24,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class TutorialSegmentHostTest {
 
+    private val testFlow = TutorialFlow(key = "test_flow", version = 1)
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -35,7 +37,7 @@ class TutorialSegmentHostTest {
         tutorialRepository: FakeTutorialRepository = FakeTutorialRepository(),
         analyticsTracker: FakeAnalyticsTracker = FakeAnalyticsTracker(),
     ): TutorialFlowCoordinatorViewModel = TutorialFlowCoordinatorViewModel(
-        flow = TutorialFlow.SETTINGS_APPEARANCE,
+        flow = testFlow,
         segments = segments,
         completeTutorialUseCase = CompleteTutorialUseCase(tutorialRepository),
         analyticsTracker = analyticsTracker,
@@ -174,10 +176,10 @@ class TutorialSegmentHostTest {
         assertEquals(1, exitCallCount)
         assertTrue(navigatedRoutes.isEmpty())
         assertEquals(1, tutorialRepository.markCompletedCallCount)
-        assertEquals(TutorialFlow.SETTINGS_APPEARANCE.key, tutorialRepository.lastMarkedFlowKey)
+        assertEquals(testFlow.key, tutorialRepository.lastMarkedFlowKey)
         assertEquals(1, analyticsTracker.logEventCallCount)
         assertEquals(
-            AppAnalyticsEvent.TutorialCompleted(flowKey = TutorialFlow.SETTINGS_APPEARANCE.key),
+            AppAnalyticsEvent.TutorialCompleted(flowKey = testFlow.key),
             analyticsTracker.lastLoggedEvent,
         )
     }
@@ -209,7 +211,7 @@ class TutorialSegmentHostTest {
         assertEquals(1, analyticsTracker.logEventCallCount)
         assertEquals(
             AppAnalyticsEvent.TutorialSkipped(
-                flowKey = TutorialFlow.SETTINGS_APPEARANCE.key,
+                flowKey = testFlow.key,
                 stepIndex = 1,
             ),
             analyticsTracker.lastLoggedEvent,

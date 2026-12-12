@@ -8,7 +8,7 @@ import com.example.upk.home.ui.tutorial.opensettings.HOME_OPEN_SETTINGS_TUTORIAL
 import com.example.upk.home.ui.tutorial.opensettings.HomeOpenSettingsTutorialScreen
 import com.example.upk.settings.ui.tutorial.SETTINGS_TUTORIAL_STEP_COUNT
 import com.example.upk.settings.ui.tutorial.SettingsTutorialScreen
-import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.settings.ui.tutorial.SettingsTutorialFlows
 import com.example.upk.ui.navigation.Destination
 import com.example.upk.ui.tutorial.tutorialFlowGraph
 
@@ -17,7 +17,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
 ) {
     tutorialFlowGraph(
         navController = navController,
-        flow = TutorialFlow.SETTINGS_APPEARANCE,
+        flow = SettingsTutorialFlows.Appearance,
         graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
     ) {
         segment(

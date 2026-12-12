@@ -11,6 +11,8 @@ import org.junit.Test
 
 class ObserveTutorialCompletedUseCaseTest {
 
+    private val sampleFlow = TutorialFlow(key = "sample_flow", version = 1)
+
     private lateinit var repository: FakeTutorialRepository
     private lateinit var useCase: ObserveTutorialCompletedUseCase
 
@@ -22,7 +24,7 @@ class ObserveTutorialCompletedUseCaseTest {
 
     @Test
     fun `emits false when flow has never been completed`() = runBlocking {
-        val completed = useCase(TutorialFlow.PLAYER_SANDBOX).first()
+        val completed = useCase(sampleFlow).first()
 
         assertFalse(completed)
     }
@@ -30,11 +32,11 @@ class ObserveTutorialCompletedUseCaseTest {
     @Test
     fun `emits false when stored version is lower than current flow version`() = runBlocking {
         repository.setCompletedVersion(
-            flowKey = TutorialFlow.PLAYER_SANDBOX.key,
-            version = TutorialFlow.PLAYER_SANDBOX.version - 1,
+            flowKey = sampleFlow.key,
+            version = sampleFlow.version - 1,
         )
 
-        val completed = useCase(TutorialFlow.PLAYER_SANDBOX).first()
+        val completed = useCase(sampleFlow).first()
 
         assertFalse(completed)
     }
@@ -42,11 +44,11 @@ class ObserveTutorialCompletedUseCaseTest {
     @Test
     fun `emits true when stored version matches current flow version`() = runBlocking {
         repository.setCompletedVersion(
-            flowKey = TutorialFlow.PLAYER_SANDBOX.key,
-            version = TutorialFlow.PLAYER_SANDBOX.version,
+            flowKey = sampleFlow.key,
+            version = sampleFlow.version,
         )
 
-        val completed = useCase(TutorialFlow.PLAYER_SANDBOX).first()
+        val completed = useCase(sampleFlow).first()
 
         assertTrue(completed)
     }
@@ -54,11 +56,11 @@ class ObserveTutorialCompletedUseCaseTest {
     @Test
     fun `emits true when stored version exceeds current flow version`() = runBlocking {
         repository.setCompletedVersion(
-            flowKey = TutorialFlow.PLAYER_SANDBOX.key,
-            version = TutorialFlow.PLAYER_SANDBOX.version + 1,
+            flowKey = sampleFlow.key,
+            version = sampleFlow.version + 1,
         )
 
-        val completed = useCase(TutorialFlow.PLAYER_SANDBOX).first()
+        val completed = useCase(sampleFlow).first()
 
         assertTrue(completed)
     }

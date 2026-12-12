@@ -1,19 +1,19 @@
 package com.example.upk.tutorial.domain.models
 
-enum class TutorialFlow(
+/**
+ * Identifies a versioned tutorial flow owned by a feature.
+ *
+ * Each feature declares its own [TutorialFlow] constants (for example,
+ * `SettingsTutorialFlows.Appearance`) so adding a new tutorial never requires
+ * modifying `:feature:tutorial:domain`. Bump [version] to re-show the tutorial
+ * to users who completed an earlier revision.
+ */
+data class TutorialFlow(
     val key: String,
     val version: Int,
 ) {
-    PLAYER_SANDBOX(
-        key = "player_sandbox",
-        version = 1,
-    ),
-    SOUND_EFFECTS(
-        key = "sound_effects",
-        version = 1,
-    ),
-    SETTINGS_APPEARANCE(
-        key = "settings_appearance",
-        version = 1,
-    ),
+    init {
+        require(key.isNotBlank()) { "TutorialFlow key must not be blank" }
+        require(version >= 1) { "TutorialFlow version must be >= 1" }
+    }
 }
