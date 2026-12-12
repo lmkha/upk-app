@@ -301,6 +301,7 @@ class TutorialSegmentHostTest {
         composeRule.runOnIdle {
             assertEquals(false, latestBindings?.isSegmentTransition)
             assertEquals(DEFAULT_TUTORIAL_SETTLE_DELAY_MS, latestBindings?.settleDelayMs)
+            assertEquals(true, latestBindings?.animateInitialReveal)
         }
 
         composeRule.onNodeWithText("Complete").performClick()
@@ -309,6 +310,7 @@ class TutorialSegmentHostTest {
         composeRule.runOnIdle {
             assertEquals(true, latestBindings?.isSegmentTransition)
             assertEquals(SEGMENT_HANDOFF_SETTLE_DELAY_MS, latestBindings?.settleDelayMs)
+            assertEquals(true, latestBindings?.animateInitialReveal)
         }
     }
 }

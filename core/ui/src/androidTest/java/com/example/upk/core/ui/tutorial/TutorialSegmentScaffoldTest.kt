@@ -242,4 +242,61 @@ class TutorialSegmentScaffoldTest {
             assertEquals(listOf(ScaffoldTestStep.FIRST), requestedSteps)
         }
     }
+
+    @Test
+    fun delaysExitCallbackUntilExitRevealAnimationCompletes() {
+        var currentStep by mutableStateOf<ScaffoldTestStep?>(ScaffoldTestStep.FIRST)
+        var exit by mutableStateOf<TutorialSegmentExit?>(null)
+        var completedCount = 0
+        composeRule.mainClock.autoAdvance = false
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    TutorialSegmentScaffold(
+                        currentStep = currentStep,
+                        tooltipContent = {
+                            TutorialTooltipContent(
+                                title = "Step 1",
+                                description = "Tap Primary to continue.",
+                                nextLabel = "Next",
+                            )
+                        },
+                        onNextClick = {},
+                        onDismissClick = {},
+                        settleDelayMs = 0L,
+                        animateInitialReveal = false,
+                        animateExitReveal = true,
+                        exit = exit,
+                        onSegmentCompleted = { completedCount++ },
+                    ) {
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.tutorialTarget(ScaffoldTestTargetKey.PRIMARY_ACTION),
+                        ) {
+                            Text("Primary")
+                        }
+                    }
+                }
+            }
+
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Step 1").assertIsDisplayed()
+
+            currentStep = null
+            exit = TutorialSegmentExit.COMPLETED
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(50L)
+
+            assertEquals(0, completedCount)
+
+            composeRule.mainClock.advanceTimeBy(DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS.toLong())
+            composeRule.waitForIdle()
+
+            assertEquals(1, completedCount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
 }

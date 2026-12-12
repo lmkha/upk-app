@@ -10,7 +10,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.upk.core.ui.R as CoreUiR
 import com.example.upk.core.ui.tutorial.DEFAULT_TUTORIAL_SETTLE_DELAY_MS
 import com.example.upk.core.ui.tutorial.TutorialProgress
-import com.example.upk.core.ui.tutorial.TutorialSegmentEffects
 import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
 import com.example.upk.core.ui.tutorial.TutorialTooltipContent
 import com.example.upk.home.ui.HomeContent
@@ -27,6 +26,7 @@ fun HomeOpenSettingsTutorialScreen(
     onPreviousSegment: () -> Unit = {},
     onStepChanged: (Int) -> Unit = {},
     settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+    animateInitialReveal: Boolean = true,
     viewModel: HomeOpenSettingsTutorialViewModel = hiltViewModel<
         HomeOpenSettingsTutorialViewModel,
         HomeOpenSettingsTutorialViewModel.Factory,
@@ -41,15 +41,6 @@ fun HomeOpenSettingsTutorialScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    TutorialSegmentEffects(
-        exit = uiState.exit,
-        currentStepIndex = uiState.currentStepIndex,
-        onSegmentCompleted = onSegmentCompleted,
-        onSkipped = onSkipped,
-        onPreviousSegment = onPreviousSegment,
-        onStepChanged = onStepChanged,
-    )
-
     HomeOpenSettingsTutorialContent(
         uiState = uiState,
         onIntent = viewModel::onIntent,
@@ -57,6 +48,11 @@ fun HomeOpenSettingsTutorialScreen(
         progress = progress,
         isFinalSegment = isFinalSegment,
         settleDelayMs = settleDelayMs,
+        animateInitialReveal = animateInitialReveal,
+        onSegmentCompleted = onSegmentCompleted,
+        onSkipped = onSkipped,
+        onPreviousSegment = onPreviousSegment,
+        onStepChanged = onStepChanged,
     )
 }
 
@@ -68,6 +64,11 @@ internal fun HomeOpenSettingsTutorialContent(
     progress: TutorialProgress? = null,
     isFinalSegment: Boolean = true,
     settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+    animateInitialReveal: Boolean = true,
+    onSegmentCompleted: () -> Unit = {},
+    onSkipped: () -> Unit = {},
+    onPreviousSegment: () -> Unit = {},
+    onStepChanged: (Int) -> Unit = {},
 ) {
     val previousLabel = if (uiState.canGoBack) {
         stringResource(CoreUiR.string.tutorial_action_previous)
@@ -90,6 +91,13 @@ internal fun HomeOpenSettingsTutorialContent(
         canGoBack = uiState.canGoBack,
         onPreviousClick = { onIntent(HomeOpenSettingsTutorialIntent.PreviousClicked) },
         settleDelayMs = settleDelayMs,
+        animateInitialReveal = animateInitialReveal,
+        exit = uiState.exit,
+        currentStepIndex = uiState.currentStepIndex,
+        onSegmentCompleted = onSegmentCompleted,
+        onSkipped = onSkipped,
+        onPreviousSegment = onPreviousSegment,
+        onStepChanged = onStepChanged,
     ) {
         HomeContent(
             onNavigateToSettings = {

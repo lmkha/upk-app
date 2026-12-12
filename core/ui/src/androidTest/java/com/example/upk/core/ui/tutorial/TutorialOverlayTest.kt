@@ -302,17 +302,100 @@ class TutorialOverlayTest {
     }
 
     @Test
-    fun displaysImmediatelyWhenSettleDelayIsZeroForSegmentHandoff() {
+    fun displaysImmediatelyWhenSettleDelayIsZeroAndRevealDisabled() {
         var displayedCount = 0
 
         setTutorialContent(
             onDisplayed = { displayedCount++ },
-            settleDelayMs = SEGMENT_HANDOFF_SETTLE_DELAY_MS,
+            settleDelayMs = 0L,
+            animateInitialReveal = false,
         )
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Tap primary action").assertIsDisplayed()
         assertEquals(1, displayedCount)
+    }
+
+    @Test
+    fun completesInitialRevealAnimationAndDisplaysTooltip() {
+        var displayedCount = 0
+        composeRule.mainClock.autoAdvance = false
+
+        try {
+            setTutorialContent(
+                onDisplayed = { displayedCount++ },
+                settleDelayMs = 0L,
+                animateInitialReveal = true,
+            )
+
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(DEFAULT_TUTORIAL_REVEAL_DURATION_MS.toLong())
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Tap primary action").assertIsDisplayed()
+            assertEquals(1, displayedCount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun playsReverseExitRevealBeforeInvokingOnExitAnimationFinished() {
+        var activeStep by mutableStateOf<TestTargetKey?>(TestTargetKey.PRIMARY_ACTION)
+        var exitFinishedCount = 0
+        composeRule.mainClock.autoAdvance = false
+
+        try {
+            composeRule.setContent {
+                MaterialTheme {
+                    val overlayState = rememberTutorialOverlayState()
+                    CompositionLocalProvider(LocalTutorialOverlayState provides overlayState) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Button(
+                                onClick = {},
+                                modifier = Modifier.tutorialTarget(TestTargetKey.PRIMARY_ACTION),
+                            ) {
+                                Text("Primary")
+                            }
+                            TutorialOverlay(
+                                stepKey = activeStep,
+                                targetBoundsInWindow = activeStep?.let { overlayState.boundsFor(it) },
+                                content = activeStep?.let {
+                                    TutorialTooltipContent(
+                                        title = "Tap primary action",
+                                        description = "Use this button to start playback.",
+                                    )
+                                },
+                                onNextClick = {},
+                                onDismissClick = {},
+                                settleDelayMs = 0L,
+                                animateInitialReveal = false,
+                                animateExitReveal = true,
+                                onExitAnimationFinished = { exitFinishedCount++ },
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Tap primary action").assertIsDisplayed()
+
+            activeStep = null
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(50L)
+
+            assertEquals(0, exitFinishedCount)
+
+            composeRule.mainClock.advanceTimeBy(DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS.toLong())
+            composeRule.waitForIdle()
+
+            assertEquals(1, exitFinishedCount)
+            composeRule.onNodeWithText("Tap primary action").assertDoesNotExist()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
     }
 
     private fun setTutorialContent(
@@ -324,7 +407,8 @@ class TutorialOverlayTest {
         progress: TutorialProgress? = null,
         onDismissClick: () -> Unit = {},
         onDisplayed: () -> Unit = {},
-        settleDelayMs: Long = SEGMENT_HANDOFF_SETTLE_DELAY_MS,
+        settleDelayMs: Long = 0L,
+        animateInitialReveal: Boolean = false,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -363,6 +447,7 @@ class TutorialOverlayTest {
                             onPreviousClick = onPreviousClick,
                             onDisplayed = onDisplayed,
                             settleDelayMs = settleDelayMs,
+                            animateInitialReveal = animateInitialReveal,
                         )
                     }
                 }
