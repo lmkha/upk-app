@@ -1,4 +1,4 @@
-package com.example.upk.ui.tutorial
+package com.example.upk.ui.navigation.graphs.tutorial
 
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -15,6 +15,8 @@ import com.example.upk.settings.ui.tutorial.SETTINGS_TUTORIAL_STEP_COUNT
 import com.example.upk.settings.ui.tutorial.SettingsTutorialScreen
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
+import com.example.upk.ui.tutorial.TutorialFlowGraphConfig
+import com.example.upk.ui.tutorial.TutorialSegmentHost
 
 private const val TUTORIAL_TRANSITION_DURATION_MS = 150
 
