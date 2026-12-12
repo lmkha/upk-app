@@ -50,6 +50,7 @@ data class TutorialFlowUiState(
     val enabledSegmentIndices: List<Int> = segmentStepCounts.indices.toList(),
     val session: TutorialSessionSnapshot = TutorialSessionSnapshot.Empty,
     val enterAtLastStep: Boolean = false,
+    val isSegmentTransition: Boolean = false,
     val isPersisting: Boolean = false,
     val isFlowExited: Boolean = false,
 ) {
@@ -189,6 +190,7 @@ class TutorialFlowCoordinatorViewModel @AssistedInject constructor(
                     activeSegmentIndex = nextEnabledIndex,
                     localStepIndex = 0,
                     enterAtLastStep = false,
+                    isSegmentTransition = true,
                 )
             }
         } else {
@@ -212,6 +214,7 @@ class TutorialFlowCoordinatorViewModel @AssistedInject constructor(
                 activeSegmentIndex = previousEnabledIndex,
                 localStepIndex = previousLastStepIndex,
                 enterAtLastStep = true,
+                isSegmentTransition = true,
             )
         }
     }

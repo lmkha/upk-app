@@ -52,7 +52,7 @@ fun TutorialOverlay(
     onRequestScrollToTarget: ((Any) -> Unit)? = null,
     scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f),
     onDisplayed: () -> Unit = {},
-    settleDelayMs: Long = 80L,
+    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
 ) {
     var settledBounds by remember { mutableStateOf<Rect?>(null) }
     var settledContent by remember { mutableStateOf<TutorialTooltipContent?>(null) }

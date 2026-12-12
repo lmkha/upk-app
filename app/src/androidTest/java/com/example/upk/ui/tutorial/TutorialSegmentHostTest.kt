@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.upk.core.analytics.AppAnalyticsEvent
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
+import com.example.upk.core.ui.tutorial.DEFAULT_TUTORIAL_SETTLE_DELAY_MS
+import com.example.upk.core.ui.tutorial.SEGMENT_HANDOFF_SETTLE_DELAY_MS
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
 import org.junit.Assert.assertEquals
@@ -270,5 +272,41 @@ class TutorialSegmentHostTest {
         composeRule.waitForIdle()
 
         assertEquals(listOf("seg_2"), navigatedRoutes)
+    }
+
+    @Test
+    fun exposesInitialAndHandoffSettleDelayThroughBindings() {
+        val coordinator = createCoordinator()
+        var latestBindings: TutorialSegmentBindings? = null
+
+        composeRule.setContent {
+            MaterialTheme {
+                TutorialSegmentHost(
+                    coordinator = coordinator,
+                    segmentIndex = 0,
+                    segmentRoutes = listOf("segment_0", "segment_1"),
+                    onNavigateToSegment = {},
+                    onExitFlow = {},
+                ) { bindings ->
+                    latestBindings = bindings
+                    Button(onClick = bindings.onSegmentCompleted) {
+                        Text("Complete")
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            assertEquals(false, latestBindings?.isSegmentTransition)
+            assertEquals(DEFAULT_TUTORIAL_SETTLE_DELAY_MS, latestBindings?.settleDelayMs)
+        }
+
+        composeRule.onNodeWithText("Complete").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            assertEquals(true, latestBindings?.isSegmentTransition)
+            assertEquals(SEGMENT_HANDOFF_SETTLE_DELAY_MS, latestBindings?.settleDelayMs)
+        }
     }
 }

@@ -59,7 +59,7 @@ fun <Step : TutorialSegmentStep> TutorialSegmentScaffold(
     onPreviousClick: (() -> Unit)? = null,
     backBehavior: TutorialBackBehavior = TutorialBackBehavior.STEP_BACK_OR_DISMISS,
     onRequestScrollToTarget: ((Step) -> Unit)? = null,
-    settleDelayMs: Long = 80L,
+    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
     exit: TutorialSegmentExit? = null,
     currentStepIndex: Int? = null,
     onSegmentCompleted: () -> Unit = {},

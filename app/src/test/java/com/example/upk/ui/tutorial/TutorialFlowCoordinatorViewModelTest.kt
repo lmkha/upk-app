@@ -60,6 +60,7 @@ class TutorialFlowCoordinatorViewModelTest {
         assertFalse(state.canGoBack)
         assertFalse(state.isFinalSegment)
         assertFalse(state.enterAtLastStep)
+        assertFalse(state.isSegmentTransition)
         assertFalse(state.isPersisting)
         assertFalse(state.isFlowExited)
     }
@@ -88,6 +89,7 @@ class TutorialFlowCoordinatorViewModelTest {
         assertEquals(TutorialProgress(currentStep = 3, totalSteps = 5), state.progress)
         assertTrue(state.canGoBack)
         assertFalse(state.enterAtLastStep)
+        assertFalse(state.isSegmentTransition)
     }
 
     @Test
@@ -116,6 +118,7 @@ class TutorialFlowCoordinatorViewModelTest {
         assertTrue(state.isFinalSegment)
         assertTrue(state.canGoBack)
         assertFalse(state.enterAtLastStep)
+        assertTrue(state.isSegmentTransition)
         assertFalse(state.isFlowExited)
         assertEquals(0, tutorialRepository.markCompletedCallCount)
         assertEquals(0, analyticsTracker.logEventCallCount)
@@ -129,6 +132,7 @@ class TutorialFlowCoordinatorViewModelTest {
 
         val state = viewModel.uiState.value
         assertEquals(0, state.activeSegmentIndex)
+        assertFalse(state.isSegmentTransition)
         assertFalse(state.isFlowExited)
         assertEquals(0, tutorialRepository.markCompletedCallCount)
     }
@@ -148,6 +152,7 @@ class TutorialFlowCoordinatorViewModelTest {
         assertEquals(4, state.currentGlobalStep)
         assertEquals(TutorialProgress(currentStep = 4, totalSteps = 6), state.progress)
         assertTrue(state.enterAtLastStep)
+        assertTrue(state.isSegmentTransition)
         assertFalse(state.isFinalSegment)
     }
 
@@ -161,6 +166,7 @@ class TutorialFlowCoordinatorViewModelTest {
         assertEquals(0, state.activeSegmentIndex)
         assertEquals(0, state.localStepIndex)
         assertFalse(state.enterAtLastStep)
+        assertFalse(state.isSegmentTransition)
     }
 
     @Test
@@ -427,5 +433,25 @@ class TutorialFlowCoordinatorViewModelTest {
         assertEquals(1, secondState.activeSegmentIndex)
         assertEquals(3, secondState.currentGlobalStep)
         assertEquals(TutorialProgress(currentStep = 3, totalSteps = 5), secondState.progress)
+    }
+
+    // ---------- Segment handoff state ----------
+
+    @Test
+    fun `isSegmentTransition remains true during StepChanged after cross-segment handoff`() {
+        val viewModel = createViewModel(segmentStepCounts = listOf(4, 2))
+        assertFalse(viewModel.uiState.value.isSegmentTransition)
+
+        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+        assertTrue(viewModel.uiState.value.isSegmentTransition)
+
+        viewModel.onIntent(TutorialFlowIntent.StepChanged(segmentIndex = 1, localStepIndex = 0))
+        assertTrue(viewModel.uiState.value.isSegmentTransition)
+
+        viewModel.onIntent(TutorialFlowIntent.PreviousSegmentRequested(segmentIndex = 1))
+        assertTrue(viewModel.uiState.value.isSegmentTransition)
+
+        viewModel.onIntent(TutorialFlowIntent.StepChanged(segmentIndex = 0, localStepIndex = 2))
+        assertTrue(viewModel.uiState.value.isSegmentTransition)
     }
 }

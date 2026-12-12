@@ -1,9 +1,15 @@
 package com.example.upk.ui.tutorial
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -11,8 +17,10 @@ import androidx.navigation.compose.navigation
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
+import kotlin.reflect.KClass
 
 internal const val DEFAULT_TUTORIAL_TRANSITION_DURATION_MS = 150
+internal const val DEFAULT_TUTORIAL_SEGMENT_TRANSITION_DURATION_MS = 120
 
 @DslMarker
 internal annotation class TutorialFlowDsl
@@ -132,11 +140,21 @@ internal class TutorialFlowGraphBuilder(
     }
 }
 
+internal fun NavDestination.belongsToTutorialGraph(
+    graphRouteClass: KClass<out Destination.Graph>,
+): Boolean = hierarchy.any { it.hasRoute(graphRouteClass) }
+
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.isWithinTutorialGraph(
+    graphRouteClass: KClass<out Destination.Graph>,
+): Boolean = initialState.destination.belongsToTutorialGraph(graphRouteClass) &&
+    targetState.destination.belongsToTutorialGraph(graphRouteClass)
+
 internal inline fun <reified GraphRoute : Destination.Graph> NavGraphBuilder.tutorialFlowGraph(
     navController: NavHostController,
     flow: TutorialFlow,
     graphRoute: GraphRoute,
     transitionDurationMs: Int = DEFAULT_TUTORIAL_TRANSITION_DURATION_MS,
+    segmentTransitionDurationMs: Int = DEFAULT_TUTORIAL_SEGMENT_TRANSITION_DURATION_MS,
     builder: TutorialFlowGraphBuilder.() -> Unit,
 ) {
     val graphBuilder = TutorialFlowGraphBuilder(
@@ -144,12 +162,33 @@ internal inline fun <reified GraphRoute : Destination.Graph> NavGraphBuilder.tut
         graphRoute = graphRoute,
     ).apply(builder)
     val definition = graphBuilder.build()
+    val graphRouteClass = GraphRoute::class
 
     navigation<GraphRoute>(
         startDestination = definition.startDestination,
-        enterTransition = { fadeIn(animationSpec = tween(transitionDurationMs)) },
-        exitTransition = { fadeOut(animationSpec = tween(transitionDurationMs)) },
-        popEnterTransition = { fadeIn(animationSpec = tween(transitionDurationMs)) },
+        enterTransition = {
+            val duration = if (isWithinTutorialGraph(graphRouteClass)) {
+                segmentTransitionDurationMs
+            } else {
+                transitionDurationMs
+            }
+            fadeIn(animationSpec = tween(duration))
+        },
+        exitTransition = {
+            if (isWithinTutorialGraph(graphRouteClass)) {
+                ExitTransition.KeepUntilTransitionsFinished
+            } else {
+                fadeOut(animationSpec = tween(transitionDurationMs))
+            }
+        },
+        popEnterTransition = {
+            val duration = if (isWithinTutorialGraph(graphRouteClass)) {
+                segmentTransitionDurationMs
+            } else {
+                transitionDurationMs
+            }
+            fadeIn(animationSpec = tween(duration))
+        },
         popExitTransition = { fadeOut(animationSpec = tween(transitionDurationMs)) },
     ) {
         graphBuilder.registerSegments(

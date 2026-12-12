@@ -274,6 +274,47 @@ class TutorialOverlayTest {
         }
     }
 
+    @Test
+    fun delaysDisplayUntilSettleDelayElapsesOnInitialEntry() {
+        var displayedCount = 0
+        composeRule.mainClock.autoAdvance = false
+
+        try {
+            setTutorialContent(
+                onDisplayed = { displayedCount++ },
+                settleDelayMs = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
+            )
+
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(40L)
+
+            composeRule.onNodeWithText("Tap primary action").assertDoesNotExist()
+            assertEquals(0, displayedCount)
+
+            composeRule.mainClock.advanceTimeBy(DEFAULT_TUTORIAL_SETTLE_DELAY_MS)
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Tap primary action").assertIsDisplayed()
+            assertEquals(1, displayedCount)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun displaysImmediatelyWhenSettleDelayIsZeroForSegmentHandoff() {
+        var displayedCount = 0
+
+        setTutorialContent(
+            onDisplayed = { displayedCount++ },
+            settleDelayMs = SEGMENT_HANDOFF_SETTLE_DELAY_MS,
+        )
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Tap primary action").assertIsDisplayed()
+        assertEquals(1, displayedCount)
+    }
+
     private fun setTutorialContent(
         onTargetClick: () -> Unit = {},
         onOutsideClick: () -> Unit = {},
@@ -283,6 +324,7 @@ class TutorialOverlayTest {
         progress: TutorialProgress? = null,
         onDismissClick: () -> Unit = {},
         onDisplayed: () -> Unit = {},
+        settleDelayMs: Long = SEGMENT_HANDOFF_SETTLE_DELAY_MS,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -320,7 +362,7 @@ class TutorialOverlayTest {
                             onDismissClick = onDismissClick,
                             onPreviousClick = onPreviousClick,
                             onDisplayed = onDisplayed,
-                            settleDelayMs = 0L,
+                            settleDelayMs = settleDelayMs,
                         )
                     }
                 }

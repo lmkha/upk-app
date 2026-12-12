@@ -12,6 +12,7 @@ import androidx.navigation.NavHostController
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
 import com.example.upk.core.ui.tutorial.TutorialProgress
+import com.example.upk.core.ui.tutorial.resolveTutorialSettleDelayMs
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
 
@@ -63,13 +64,17 @@ internal data class TutorialSegmentBindings(
     val isFinalSegment: Boolean,
     val canGoBackToPreviousSegment: Boolean,
     val startAtLastStep: Boolean,
+    val isSegmentTransition: Boolean,
     val session: TutorialSessionSnapshot,
     val onUpdateSession: TutorialSessionWriter,
     val onSegmentCompleted: () -> Unit,
     val onSkipped: () -> Unit,
     val onPreviousSegment: () -> Unit,
     val onStepChanged: (Int) -> Unit,
-)
+) {
+    val settleDelayMs: Long
+        get() = resolveTutorialSettleDelayMs(isSegmentTransition)
+}
 
 internal sealed interface TutorialSegmentNavigationAction<out T : Any> {
     data object None : TutorialSegmentNavigationAction<Nothing>
@@ -209,6 +214,7 @@ internal fun <T : Any> TutorialSegmentHost(
         coordinator,
         coordinatorState.progress,
         coordinatorState.enterAtLastStep,
+        coordinatorState.isSegmentTransition,
         coordinatorState.session,
         coordinatorState.enabledSegmentIndices,
         segmentIndex,
@@ -220,6 +226,7 @@ internal fun <T : Any> TutorialSegmentHost(
             isFinalSegment = coordinatorState.isLastEnabledSegment(segmentIndex),
             canGoBackToPreviousSegment = coordinatorState.hasPreviousEnabledSegment(segmentIndex),
             startAtLastStep = coordinatorState.enterAtLastStep,
+            isSegmentTransition = coordinatorState.isSegmentTransition,
             session = coordinatorState.session,
             onUpdateSession = sessionWriter,
             onSegmentCompleted = {

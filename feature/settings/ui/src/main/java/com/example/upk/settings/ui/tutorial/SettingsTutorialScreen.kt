@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.upk.core.ui.R as CoreUiR
+import com.example.upk.core.ui.tutorial.DEFAULT_TUTORIAL_SETTLE_DELAY_MS
 import com.example.upk.core.ui.tutorial.TutorialProgress
 import com.example.upk.core.ui.tutorial.TutorialSegmentEffects
 import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
@@ -25,6 +26,7 @@ fun SettingsTutorialScreen(
     startAtLastStep: Boolean = false,
     onPreviousSegment: () -> Unit = {},
     onStepChanged: (Int) -> Unit = {},
+    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
     viewModel: SettingsTutorialViewModel = hiltViewModel<
         SettingsTutorialViewModel,
         SettingsTutorialViewModel.Factory,
@@ -54,6 +56,7 @@ fun SettingsTutorialScreen(
         modifier = modifier,
         progress = progress,
         isFinalSegment = isFinalSegment,
+        settleDelayMs = settleDelayMs,
     )
 }
 
@@ -64,7 +67,7 @@ internal fun SettingsTutorialContent(
     modifier: Modifier = Modifier,
     progress: TutorialProgress? = null,
     isFinalSegment: Boolean = false,
-    settleDelayMs: Long = 80L,
+    settleDelayMs: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS,
 ) {
     val previousLabel = if (uiState.canGoBack) {
         stringResource(CoreUiR.string.tutorial_action_previous)

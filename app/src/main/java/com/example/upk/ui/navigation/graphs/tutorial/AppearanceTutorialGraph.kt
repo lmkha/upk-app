@@ -33,6 +33,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
                 startAtLastStep = bindings.startAtLastStep,
                 onPreviousSegment = bindings.onPreviousSegment,
                 onStepChanged = bindings.onStepChanged,
+                settleDelayMs = bindings.settleDelayMs,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -49,6 +50,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
                 startAtLastStep = bindings.startAtLastStep,
                 onPreviousSegment = bindings.onPreviousSegment,
                 onStepChanged = bindings.onStepChanged,
+                settleDelayMs = bindings.settleDelayMs,
                 modifier = Modifier.fillMaxSize(),
             )
         }
