@@ -1,5 +1,6 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.component
 
+import com.example.upk.core.ui.tutorial.model.TutorialTooltipPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

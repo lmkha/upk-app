@@ -1,11 +1,6 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.component
 
-/** Preferred vertical placement for [TutorialTooltipCard] relative to the spotlight target. */
-enum class TutorialTooltipPlacement {
-    Auto,
-    Above,
-    Below,
-}
+import com.example.upk.core.ui.tutorial.model.TutorialTooltipPlacement
 
 internal fun computeTooltipTopPx(
     overlayHeightPx: Int,

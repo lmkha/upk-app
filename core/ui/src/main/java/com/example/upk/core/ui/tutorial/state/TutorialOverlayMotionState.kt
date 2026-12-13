@@ -1,4 +1,4 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.state
 
 import android.content.Context
 import android.provider.Settings
@@ -16,6 +16,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import com.example.upk.core.ui.tutorial.effect.resolveRemainingRevealDurationMs
+import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
+import com.example.upk.core.ui.tutorial.model.TutorialTooltipContent
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 

@@ -70,32 +70,33 @@ XxxTutorialScreen
 | `TutorialSegmentExit.kt` (`:core:domain`) | Uniform segment exit outcomes: `COMPLETED`, `SKIPPED`, `PREVIOUS` |
 | `TutorialSegmentStepMachine.kt` (`:core:domain`) | Deterministic step machine (`initialState`, `advance`, `previous`, `skip`, `updateSampleState`) backed by `stateForStep(step)` |
 | `TutorialSessionKey.kt` (`:core:domain`) | Typed reference-equality key (`TutorialSessionKey<T>`) and immutable `TutorialSessionSnapshot` for shared flow state |
-| `TutorialProgress.kt` | One-based global step progress (`currentStep`, `totalSteps`) with invariant checks |
-| `TutorialBackBehavior.kt` | Configures system Back presses on `TutorialOverlay`: `STEP_BACK_OR_DISMISS` (default) or `ALWAYS_DISMISS` |
-| `TutorialOverlayConfig.kt` | Bundles visual and motion options (`TutorialOverlayConfig`, `TutorialMotionSpec` with `Default` & `Instant` presets) and exposes `LocalTutorialOverlayConfig` |
-| `TutorialScrimEffect.kt` | Draw-phase `fun interface TutorialScrimEffect` with `CornerIris` (default), `Fade`, `ExpandFromTarget`, and `None` presets |
-| `TutorialTooltipTransition.kt` | Graphics-layer `fun interface TutorialTooltipTransition` with `FadeSlideUp` (default), `FadeOnly`, `ScalePop`, and `None` presets |
-| `TutorialTapHintEffect.kt` | Strategy `interface TutorialTapHintEffect` with `PulseRipple` (default) and `None` presets |
-| `TutorialTooltipPositioner.kt` | Defines `TutorialTooltipPlacement` (`Auto`, `Above`, `Below`) and pure vertical positioning math |
-| `TutorialOverlayTiming.kt` | Exports `DEFAULT_TUTORIAL_SETTLE_DELAY_MS` (`80L`), `SEGMENT_HANDOFF_SETTLE_DELAY_MS` (`80L`), `DEFAULT_TUTORIAL_REVEAL_DURATION_MS` (`360`), `DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS` (`260`), step transition constants, and `resolveTutorialSettleDelayMs(isSegmentTransition)` |
-| `TutorialOverlayState.kt` | Holds registered target bounds and `BringIntoViewRequester` instances, `rememberTutorialOverlayState()`, `bringIntoView(targetKey)`, `LocalTutorialOverlayState` |
+| `TutorialProgress.kt` (`model/`) | One-based global step progress (`currentStep`, `totalSteps`) with invariant checks |
+| `TutorialBackBehavior.kt` (`model/`) | Configures system Back presses on `TutorialOverlay`: `STEP_BACK_OR_DISMISS` (default) or `ALWAYS_DISMISS` |
+| `TutorialOverlayConfig.kt` (`model/`) | Bundles visual and motion options (`TutorialOverlayConfig`, `TutorialMotionSpec` with `Default` & `Instant` presets) and exposes `LocalTutorialOverlayConfig` |
+| `TutorialTooltipContent.kt` (`model/`) | UI model for a step (`title`, `description`, nullable `nextLabel`, nullable `closeContentDescription`, `touchMode`, `cutoutShape`, `previousLabel`, `progress`, `isFinalStep`, optional `tapHintOverride`, optional `tooltipPlacementOverride`) |
+| `TutorialTooltipPlacement.kt` (`model/`) | Vertical tooltip placement mode (`Auto`, `Above`, `Below`) |
+| `SpotlightShape.kt` (`model/`) | `SpotlightShape.RoundedRect(cornerRadius)` or `SpotlightShape.Circle` |
+| `TutorialTouchMode.kt` (`model/`) | `PASS_THROUGH_TARGET` (user can tap the highlighted control) or `INTERCEPT_ALL` (tooltip-only step) |
+| `TutorialScrimEffect.kt` (`effect/`) | Draw-phase `fun interface TutorialScrimEffect` with `CornerIris` (default), `Fade`, `ExpandFromTarget`, and `None` presets |
+| `TutorialTooltipTransition.kt` (`effect/`) | Graphics-layer `fun interface TutorialTooltipTransition` with `FadeSlideUp` (default), `FadeOnly`, `ScalePop`, and `None` presets |
+| `TutorialTapHintEffect.kt` (`effect/`) | Strategy `interface TutorialTapHintEffect` with `PulseRipple` (default) and `None` presets |
+| `TutorialOverlayTiming.kt` (`effect/`) | Exports `DEFAULT_TUTORIAL_SETTLE_DELAY_MS` (`80L`), `SEGMENT_HANDOFF_SETTLE_DELAY_MS` (`80L`), `DEFAULT_TUTORIAL_REVEAL_DURATION_MS` (`360`), `DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS` (`260`), step transition constants, and `resolveTutorialSettleDelayMs(isSegmentTransition)` |
+| `TutorialOverlayState.kt` (`state/`) | Holds registered target bounds and `BringIntoViewRequester` instances, `rememberTutorialOverlayState()`, `bringIntoView(targetKey)`, `LocalTutorialOverlayState` |
 | `TutorialTargetModifier.kt` | `Modifier.tutorialTarget(targetKey, enabled)` — attaches `BringIntoViewRequester`, reports `boundsInWindow()`, and cleans up on dispose |
 | `TutorialSegmentScaffold.kt` | Exports `TutorialSegmentEffects` and `TutorialSegmentScaffold`, reads `LocalTutorialOverlayConfig` by default (`overlayConfig`), gates `exit` dispatch until `TutorialOverlay`'s exit reveal finishes, and centralizes `LocalTutorialOverlayState`, automatic `bringIntoView`, `Box`, and `TutorialOverlay` |
 | `TutorialOverlay.kt` | Thin orchestrator delegating lifecycle/reveal animations to `rememberTutorialOverlayMotionState`, reading `TutorialOverlayConfig` (defaulting to `LocalTutorialOverlayConfig.current`), positioning the tooltip via `computeTooltipTopPx`, and rendering the 4 strategy-backed overlay layers |
-| `TutorialTooltipContent.kt` | UI model for a step (`title`, `description`, nullable `nextLabel`, nullable `closeContentDescription`, `touchMode`, `cutoutShape`, `previousLabel`, `progress`, `isFinalStep`, optional `tapHintOverride`, optional `tooltipPlacementOverride`) |
-| `SpotlightShape.kt` | `SpotlightShape.RoundedRect(cornerRadius)` or `SpotlightShape.Circle` |
-| `TutorialTouchMode.kt` | `PASS_THROUGH_TARGET` (user can tap the highlighted control) or `INTERCEPT_ALL` (tooltip-only step) |
 | `res/values/strings.xml` | Shared strings (`tutorial_action_previous`, `tutorial_action_next`, `tutorial_action_done`, `tutorial_action_close`, `tutorial_progress_content_description`, `tutorial_overlay_pane_title`) |
 
 ### Internal Components (`internal` to `:core:ui`)
 
 | File | Role |
 | --- | --- |
-| `TutorialOverlayMotionState.kt` | Owns `settledBounds`, `settledContent`, `isExiting`, `rememberSaveable` replay guard, reduced-motion resolution, and coordinated enter/exit `Animatable` progression |
-| `SpotlightScrim.kt` | Thin `Canvas` (`CompositingStrategy.Offscreen`) delegating drawing to the active `TutorialScrimEffect` |
-| `TutorialTouchBlocker.kt` | Custom 4-rect `Layout` (Top/Bottom/Left/Right) around `targetRect` so real touches pass through the hole |
-| `TapHintIndicator.kt` | Pulsing ripple at the spotlight center used internally by `TutorialTapHintEffect.PulseRipple` |
-| `TutorialTooltipCard.kt` | Material 3 tooltip card resolving `:core:ui` resource defaults (`Next` vs `Done` via `isFinalStep`, `Close`), adding TalkBack semantics (`isTraversalGroup`, `LiveRegionMode.Polite`, `heading()`, `"Step X of Y"` `contentDescription`), and rendering progress and action buttons |
+| `state/TutorialOverlayMotionState.kt` | Owns `settledBounds`, `settledContent`, `isExiting`, `rememberSaveable` replay guard, reduced-motion resolution, and coordinated enter/exit `Animatable` progression |
+| `component/SpotlightScrim.kt` | Thin `Canvas` (`CompositingStrategy.Offscreen`) delegating drawing to the active `TutorialScrimEffect` |
+| `component/TutorialTouchBlocker.kt` | Custom 4-rect `Layout` (Top/Bottom/Left/Right) around `targetRect` so real touches pass through the hole |
+| `component/TapHintIndicator.kt` | Pulsing ripple at the spotlight center used internally by `TutorialTapHintEffect.PulseRipple` |
+| `component/TutorialTooltipPositioner.kt` | Pure vertical tooltip positioning math (`computeTooltipTopPx`) |
+| `component/TutorialTooltipCard.kt` | Material 3 tooltip card resolving `:core:ui` resource defaults (`Next` vs `Done` via `isFinalStep`, `Close`), adding TalkBack semantics (`isTraversalGroup`, `LiveRegionMode.Polite`, `heading()`, `"Step X of Y"` `contentDescription`), and rendering progress and action buttons |
 
 ### Customizing Overlay Effects & Motion
 

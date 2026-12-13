@@ -11,9 +11,9 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.upk.core.analytics.AppAnalyticsEvent
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
-import com.example.upk.core.ui.tutorial.LocalTutorialOverlayConfig
-import com.example.upk.core.ui.tutorial.TutorialMotionSpec
-import com.example.upk.core.ui.tutorial.TutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.LocalTutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
+import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
 import org.junit.Assert.assertEquals

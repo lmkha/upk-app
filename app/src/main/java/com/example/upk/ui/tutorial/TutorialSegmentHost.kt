@@ -12,9 +12,9 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
-import com.example.upk.core.ui.tutorial.LocalTutorialOverlayConfig
-import com.example.upk.core.ui.tutorial.TutorialOverlayConfig
-import com.example.upk.core.ui.tutorial.TutorialProgress
+import com.example.upk.core.ui.tutorial.model.LocalTutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
 

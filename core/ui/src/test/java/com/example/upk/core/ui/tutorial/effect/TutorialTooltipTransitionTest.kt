@@ -1,4 +1,4 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.effect
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

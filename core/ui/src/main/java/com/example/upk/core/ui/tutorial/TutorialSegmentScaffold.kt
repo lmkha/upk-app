@@ -13,6 +13,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.upk.core.domain.tutorial.TutorialSegmentExit
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
+import com.example.upk.core.ui.tutorial.model.LocalTutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialBackBehavior
+import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialTooltipContent
+import com.example.upk.core.ui.tutorial.state.LocalTutorialOverlayState
+import com.example.upk.core.ui.tutorial.state.rememberTutorialOverlayState
 
 /**
  * Dispatches segment exit outcomes and active step index changes to the enclosing coordinator.

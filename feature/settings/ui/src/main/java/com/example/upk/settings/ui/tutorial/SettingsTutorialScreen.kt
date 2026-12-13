@@ -8,9 +8,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.upk.core.ui.R as CoreUiR
-import com.example.upk.core.ui.tutorial.TutorialProgress
 import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
-import com.example.upk.core.ui.tutorial.TutorialTooltipContent
+import com.example.upk.core.ui.tutorial.model.TutorialProgress
+import com.example.upk.core.ui.tutorial.model.TutorialTooltipContent
 import com.example.upk.settings.ui.SettingsContent
 
 @Composable

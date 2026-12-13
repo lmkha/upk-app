@@ -1,4 +1,4 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.effect
 
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals

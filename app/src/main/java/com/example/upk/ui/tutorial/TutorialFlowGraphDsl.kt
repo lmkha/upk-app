@@ -15,7 +15,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
-import com.example.upk.core.ui.tutorial.TutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
 import kotlin.reflect.KClass

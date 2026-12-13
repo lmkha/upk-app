@@ -1,4 +1,4 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.model
 
 /**
  * One-based step progress across a tutorial flow (e.g. step 2 of 5).

@@ -1,5 +1,6 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.effect
 
+import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

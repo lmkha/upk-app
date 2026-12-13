@@ -1,4 +1,4 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.component
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
+import com.example.upk.core.ui.tutorial.model.TutorialTouchMode
 import kotlin.math.roundToInt
 
 @Composable

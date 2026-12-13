@@ -1,4 +1,4 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.effect
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.CornerRadius
@@ -6,13 +6,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.example.upk.core.ui.tutorial.component.SpotlightScrim
 import kotlin.math.hypot
 
 /**
  * Draw-phase strategy that renders the tutorial scrim and spotlight cutout inside [SpotlightScrim].
  *
  * Implementations execute purely during the Canvas draw phase so animations driven by
- * [revealProgress] trigger zero recompositions.
+ * `revealProgress` trigger zero recompositions.
  */
 @Immutable
 fun interface TutorialScrimEffect {
@@ -25,7 +26,7 @@ fun interface TutorialScrimEffect {
 
     /**
      * Sweeps the scrim inward from all four screen corners as a circumscribed circular cutout
-     * contracts into [paddedTargetRect].
+     * contracts into `paddedTargetRect`.
      */
     data object CornerIris : TutorialScrimEffect {
         override fun DrawScope.drawScrim(
@@ -52,7 +53,7 @@ fun interface TutorialScrimEffect {
         }
     }
 
-    /** Fades the scrim alpha while keeping [paddedTargetRect] cleanly cut out. */
+    /** Fades the scrim alpha while keeping `paddedTargetRect` cleanly cut out. */
     data object Fade : TutorialScrimEffect {
         override fun DrawScope.drawScrim(
             scrimColor: Color,
@@ -101,7 +102,7 @@ fun interface TutorialScrimEffect {
         }
     }
 
-    /** Draws the scrim and target cutout immediately at full opacity regardless of [revealProgress]. */
+    /** Draws the scrim and target cutout immediately at full opacity regardless of `revealProgress`. */
     data object None : TutorialScrimEffect {
         override fun DrawScope.drawScrim(
             scrimColor: Color,
@@ -152,14 +153,14 @@ internal fun computeCornerIrisCutout(
     )
 
     val rect = Rect(
-        left = lerpFloat(startRect.left, paddedTargetRect.left, t),
-        top = lerpFloat(startRect.top, paddedTargetRect.top, t),
-        right = lerpFloat(startRect.right, paddedTargetRect.right, t),
-        bottom = lerpFloat(startRect.bottom, paddedTargetRect.bottom, t),
+        left = interpolateFloat(startRect.left, paddedTargetRect.left, t),
+        top = interpolateFloat(startRect.top, paddedTargetRect.top, t),
+        right = interpolateFloat(startRect.right, paddedTargetRect.right, t),
+        bottom = interpolateFloat(startRect.bottom, paddedTargetRect.bottom, t),
     )
     return SpotlightCutout(
         rect = rect,
-        cornerRadiusPx = lerpFloat(startRadius, targetCornerRadiusPx, t),
+        cornerRadiusPx = interpolateFloat(startRadius, targetCornerRadiusPx, t),
     )
 }
 
@@ -178,14 +179,14 @@ internal fun computeExpandFromTargetCutout(
 
     val center = paddedTargetRect.center
     val rect = Rect(
-        left = lerpFloat(center.x, paddedTargetRect.left, t),
-        top = lerpFloat(center.y, paddedTargetRect.top, t),
-        right = lerpFloat(center.x, paddedTargetRect.right, t),
-        bottom = lerpFloat(center.y, paddedTargetRect.bottom, t),
+        left = interpolateFloat(center.x, paddedTargetRect.left, t),
+        top = interpolateFloat(center.y, paddedTargetRect.top, t),
+        right = interpolateFloat(center.x, paddedTargetRect.right, t),
+        bottom = interpolateFloat(center.y, paddedTargetRect.bottom, t),
     )
     return SpotlightCutout(
         rect = rect,
-        cornerRadiusPx = lerpFloat(0f, targetCornerRadiusPx, t),
+        cornerRadiusPx = interpolateFloat(0f, targetCornerRadiusPx, t),
     )
 }
 
@@ -194,5 +195,5 @@ internal fun resolveFadeScrimAlpha(
     revealProgress: Float,
 ): Float = (baseAlpha * revealProgress.coerceIn(0f, 1f)).coerceIn(0f, 1f)
 
-private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
+private fun interpolateFloat(start: Float, stop: Float, fraction: Float): Float =
     start + (stop - start) * fraction

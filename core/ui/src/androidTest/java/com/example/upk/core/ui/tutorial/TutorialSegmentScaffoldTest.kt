@@ -22,6 +22,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.upk.core.domain.tutorial.TutorialSegmentExit
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
+import com.example.upk.core.ui.tutorial.effect.DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS
+import com.example.upk.core.ui.tutorial.effect.TutorialScrimEffect
+import com.example.upk.core.ui.tutorial.model.LocalTutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
+import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialTooltipContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

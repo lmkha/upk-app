@@ -1,4 +1,4 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.model
 
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -7,6 +7,17 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.upk.core.ui.tutorial.TutorialOverlay
+import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
+import com.example.upk.core.ui.tutorial.effect.DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS
+import com.example.upk.core.ui.tutorial.effect.DEFAULT_TUTORIAL_REVEAL_DURATION_MS
+import com.example.upk.core.ui.tutorial.effect.DEFAULT_TUTORIAL_SETTLE_DELAY_MS
+import com.example.upk.core.ui.tutorial.effect.DEFAULT_TUTORIAL_STEP_CORNER_DURATION_MS
+import com.example.upk.core.ui.tutorial.effect.DEFAULT_TUTORIAL_STEP_RECT_DURATION_MS
+import com.example.upk.core.ui.tutorial.effect.DEFAULT_TUTORIAL_TOOLTIP_MOVE_DURATION_MS
+import com.example.upk.core.ui.tutorial.effect.TutorialScrimEffect
+import com.example.upk.core.ui.tutorial.effect.TutorialTapHintEffect
+import com.example.upk.core.ui.tutorial.effect.TutorialTooltipTransition
 
 /**
  * Timing and easing configuration for [TutorialOverlay] reveal, step interpolation, and exit.

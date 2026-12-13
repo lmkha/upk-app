@@ -1,14 +1,15 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.effect
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.upk.core.ui.tutorial.component.TutorialTooltipCard
 
 /**
  * Graphics-layer strategy controlling how [TutorialTooltipCard] animates in and out alongside
- * the overlay [revealProgress].
+ * the overlay `revealProgress`.
  */
 @Immutable
 fun interface TutorialTooltipTransition {

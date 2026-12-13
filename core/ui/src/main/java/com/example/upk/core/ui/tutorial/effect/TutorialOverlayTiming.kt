@@ -1,5 +1,6 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.effect
 
+import com.example.upk.core.ui.tutorial.TutorialOverlay
 import kotlin.math.abs
 
 /** Default settle delay before revealing [TutorialOverlay] on initial entry from a production screen. */
