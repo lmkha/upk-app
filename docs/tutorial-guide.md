@@ -192,18 +192,8 @@ internal fun sampleStateForStep(step: PlayerTutorialStep): PlayerUiState = Playe
     },
 )
 
-data class PlayerTutorialUiState(
-    val sampleState: PlayerUiState = sampleStateForStep(PlayerTutorialStep.TAP_PLAY),
-    val currentStep: PlayerTutorialStep? = PlayerTutorialStep.TAP_PLAY,
-    val canGoBackToPreviousSegment: Boolean = false,
-    val exit: TutorialSegmentExit? = null,
-) {
-    val currentStepIndex: Int?
-        get() = currentStep?.ordinal
-
-    val canGoBack: Boolean
-        get() = currentStep != null && (currentStep.ordinal > 0 || canGoBackToPreviousSegment)
-}
+typealias PlayerTutorialUiState =
+    TutorialSegmentState<PlayerTutorialStep, PlayerUiState>
 
 sealed interface PlayerTutorialIntent {
     data class PlayerAction(val intent: PlayerIntent) : PlayerTutorialIntent
@@ -233,22 +223,22 @@ class PlayerTutorialViewModel @AssistedInject constructor(
     )
 
     private val _uiState = MutableStateFlow(
-        stepMachine.initialState(startAtLastStep = startAtLastStep).toUiState(),
+        stepMachine.initialState(startAtLastStep = startAtLastStep),
     )
     val uiState: StateFlow<PlayerTutorialUiState> = _uiState.asStateFlow()
 
     fun onIntent(intent: PlayerTutorialIntent) {
         when (intent) {
             is PlayerTutorialIntent.PlayerAction -> handlePlayerAction(intent.intent)
-            PlayerTutorialIntent.NextClicked -> updateSegmentState(stepMachine::advance)
-            PlayerTutorialIntent.PreviousClicked -> updateSegmentState(stepMachine::previous)
-            PlayerTutorialIntent.SkipClicked -> updateSegmentState(stepMachine::skip)
+            PlayerTutorialIntent.NextClicked -> _uiState.update(stepMachine::advance)
+            PlayerTutorialIntent.PreviousClicked -> _uiState.update(stepMachine::previous)
+            PlayerTutorialIntent.SkipClicked -> _uiState.update(stepMachine::skip)
         }
     }
 
     private fun handlePlayerAction(intent: PlayerIntent) {
-        updateSegmentState { state ->
-            val currentStep = state.currentStep ?: return@updateSegmentState state
+        _uiState.update { state ->
+            val currentStep = state.currentStep ?: return@update state
             val matchesCurrentStep = when (currentStep) {
                 PlayerTutorialStep.TAP_PLAY -> intent is PlayerIntent.PlayClicked
                 PlayerTutorialStep.OPEN_EFFECTS -> intent is PlayerIntent.EffectsClicked
@@ -260,29 +250,6 @@ class PlayerTutorialViewModel @AssistedInject constructor(
             }
         }
     }
-
-    private fun updateSegmentState(
-        transform: (TutorialSegmentState<PlayerTutorialStep, PlayerUiState>) -> TutorialSegmentState<PlayerTutorialStep, PlayerUiState>,
-    ) {
-        _uiState.update { uiState ->
-            val current = TutorialSegmentState(
-                sampleState = uiState.sampleState,
-                currentStep = uiState.currentStep,
-                currentStepIndex = uiState.currentStepIndex,
-                canGoBackToPreviousSegment = uiState.canGoBackToPreviousSegment,
-                exit = uiState.exit,
-            )
-            transform(current).toUiState()
-        }
-    }
-
-    private fun TutorialSegmentState<PlayerTutorialStep, PlayerUiState>.toUiState(): PlayerTutorialUiState =
-        PlayerTutorialUiState(
-            sampleState = sampleState,
-            currentStep = currentStep,
-            canGoBackToPreviousSegment = canGoBackToPreviousSegment,
-            exit = exit,
-        )
 }
 ```
 
