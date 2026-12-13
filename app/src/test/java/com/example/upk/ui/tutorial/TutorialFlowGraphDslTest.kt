@@ -1,6 +1,11 @@
 package com.example.upk.ui.tutorial
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
+import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
+import com.example.upk.core.ui.tutorial.TutorialSegmentController
+import com.example.upk.core.ui.tutorial.TutorialSegmentEntry
 import com.example.upk.core.ui.tutorial.effect.TutorialScrimEffect
 import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
 import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
@@ -8,6 +13,16 @@ import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
 import org.junit.Assert.assertEquals
 import org.junit.Test
+
+private class FakeEntry(
+    override val stepCount: Int,
+) : TutorialSegmentEntry {
+    @Composable
+    override fun Content(
+        controller: TutorialSegmentController,
+        modifier: Modifier,
+    ) = Unit
+}
 
 class TutorialFlowGraphDslTest {
 
@@ -23,11 +38,11 @@ class TutorialFlowGraphDslTest {
         )
         builder.registerSegmentSpec(
             route = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
-            stepCount = 4,
+            entry = FakeEntry(stepCount = 4),
         )
         builder.registerSegmentSpec(
             route = Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
-            stepCount = 1,
+            entry = FakeEntry(stepCount = 1),
         )
 
         val definition = builder.build()
@@ -247,13 +262,13 @@ class TutorialFlowGraphDslTest {
 
         assertEquals(2, descriptors.size)
         assertEquals(4, descriptors[0].stepCount)
-        assertEquals(true, descriptors[0].isEnabled.isEnabled(com.example.upk.core.domain.tutorial.TutorialSessionSnapshot.Empty))
+        assertEquals(true, descriptors[0].isEnabled.isEnabled(TutorialSessionSnapshot.Empty))
         assertEquals(2, descriptors[1].stepCount)
-        assertEquals(false, descriptors[1].isEnabled.isEnabled(com.example.upk.core.domain.tutorial.TutorialSessionSnapshot.Empty))
+        assertEquals(false, descriptors[1].isEnabled.isEnabled(TutorialSessionSnapshot.Empty))
         assertEquals(
             true,
             descriptors[1].isEnabled.isEnabled(
-                com.example.upk.core.domain.tutorial.TutorialSessionSnapshot.Empty.withValue(bonusKey, true),
+                TutorialSessionSnapshot.Empty.withValue(bonusKey, true),
             ),
         )
     }

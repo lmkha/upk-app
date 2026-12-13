@@ -19,14 +19,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.upk.core.domain.tutorial.TutorialSegmentExit
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
+import com.example.upk.core.domain.tutorial.TutorialSessionKey
+import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
 import com.example.upk.core.ui.tutorial.effect.DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS
 import com.example.upk.core.ui.tutorial.effect.TutorialScrimEffect
 import com.example.upk.core.ui.tutorial.model.LocalTutorialOverlayConfig
 import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
 import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.core.ui.tutorial.model.TutorialTooltipContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,6 +45,49 @@ private enum class ScaffoldTestStep(
 ) : TutorialSegmentStep {
     FIRST(ScaffoldTestTargetKey.PRIMARY_ACTION),
     SECOND(ScaffoldTestTargetKey.PRIMARY_ACTION),
+}
+
+private class FakeScaffoldSegmentController(
+    initialStepIndex: Int? = 0,
+    canGoBack: Boolean = false,
+) : TutorialSegmentController {
+    override var activeStepIndex by mutableStateOf(initialStepIndex)
+    override var progress: TutorialProgress? by mutableStateOf(null)
+    override var canGoBack by mutableStateOf(canGoBack)
+    override var isFinalStep by mutableStateOf(false)
+    override var session: TutorialSessionSnapshot by mutableStateOf(TutorialSessionSnapshot.Empty)
+
+    var nextCount = 0
+    var previousCount = 0
+    var skipCount = 0
+    var exitFinishedCount = 0
+
+    override fun next() {
+        nextCount++
+    }
+
+    override fun previous() {
+        previousCount++
+    }
+
+    override fun skip() {
+        skipCount++
+    }
+
+    override fun onExitAnimationFinished() {
+        exitFinishedCount++
+    }
+
+    override fun <T : Any> updateSession(
+        key: TutorialSessionKey<T>,
+        value: T,
+    ) {
+        session = session.withValue(key, value)
+    }
+
+    override fun clearSession(key: TutorialSessionKey<*>) {
+        session = session.withoutValue(key)
+    }
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -144,25 +189,25 @@ class TutorialSegmentScaffoldTest {
     }
 
     @Test
-    fun dispatchesOnStepChangedWhenStepIndexChanges() {
-        var currentStep by mutableStateOf(ScaffoldTestStep.FIRST)
-        val reportedSteps = mutableListOf<Int>()
+    fun controllerOverloadWiresStepMappingAndNavigationActions() {
+        val controller = FakeScaffoldSegmentController(
+            initialStepIndex = 0,
+            canGoBack = true,
+        )
 
         composeRule.setContent {
             MaterialTheme {
                 TutorialSegmentScaffold(
-                    currentStep = currentStep,
+                    controller = controller,
+                    steps = ScaffoldTestStep.entries,
                     tooltipContent = { step ->
                         TutorialTooltipContent(
                             title = "Step ${step.ordinal + 1}",
-                            description = "Description",
+                            description = "Tap Primary to continue.",
                             nextLabel = "Next",
+                            previousLabel = if (controller.canGoBack) "Previous" else null,
                         )
                     },
-                    onNextClick = {},
-                    onDismissClick = {},
-                    currentStepIndex = currentStep.ordinal,
-                    onStepChanged = { reportedSteps.add(it) },
                     overlayConfig = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
                 ) {
                     Button(
@@ -175,50 +220,26 @@ class TutorialSegmentScaffoldTest {
             }
         }
 
-        composeRule.runOnIdle {
-            assertEquals(listOf(0), reportedSteps)
-        }
-
-        currentStep = ScaffoldTestStep.SECOND
-        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Step 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("Previous").performClick()
+        composeRule.onNodeWithContentDescription("Close tutorial").performClick()
 
         composeRule.runOnIdle {
-            assertEquals(listOf(0, 1), reportedSteps)
-        }
-    }
-
-    @Test
-    fun dispatchesExitCallbacksForCompletedSkippedAndPrevious() {
-        var exit by mutableStateOf<TutorialSegmentExit?>(null)
-        var completedCount = 0
-        var skippedCount = 0
-        var previousSegmentCount = 0
-
-        composeRule.setContent {
-            MaterialTheme {
-                TutorialSegmentEffects(
-                    exit = exit,
-                    currentStepIndex = if (exit == null) 0 else null,
-                    onSegmentCompleted = { completedCount++ },
-                    onSkipped = { skippedCount++ },
-                    onPreviousSegment = { previousSegmentCount++ },
-                )
-            }
+            assertEquals(1, controller.nextCount)
+            assertEquals(1, controller.previousCount)
+            assertEquals(1, controller.skipCount)
         }
 
-        exit = TutorialSegmentExit.COMPLETED
+        controller.activeStepIndex = 1
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Step 2").assertIsDisplayed()
 
-        exit = TutorialSegmentExit.SKIPPED
-        composeRule.waitForIdle()
-
-        exit = TutorialSegmentExit.PREVIOUS
+        controller.activeStepIndex = null
         composeRule.waitForIdle()
 
         composeRule.runOnIdle {
-            assertEquals(1, completedCount)
-            assertEquals(1, skippedCount)
-            assertEquals(1, previousSegmentCount)
+            assertEquals(1, controller.exitFinishedCount)
         }
     }
 
@@ -254,8 +275,7 @@ class TutorialSegmentScaffoldTest {
     @Test
     fun delaysExitCallbackUntilExitRevealAnimationCompletes() {
         var currentStep by mutableStateOf<ScaffoldTestStep?>(ScaffoldTestStep.FIRST)
-        var exit by mutableStateOf<TutorialSegmentExit?>(null)
-        var completedCount = 0
+        var exitFinishedCount = 0
         composeRule.mainClock.autoAdvance = false
 
         try {
@@ -279,8 +299,7 @@ class TutorialSegmentScaffoldTest {
                                 exitDurationMs = DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS,
                             ),
                         ),
-                        exit = exit,
-                        onSegmentCompleted = { completedCount++ },
+                        onExitAnimationFinished = { exitFinishedCount++ },
                     ) {
                         Button(
                             onClick = {},
@@ -297,16 +316,15 @@ class TutorialSegmentScaffoldTest {
             composeRule.onNodeWithText("Step 1").assertIsDisplayed()
 
             currentStep = null
-            exit = TutorialSegmentExit.COMPLETED
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.mainClock.advanceTimeBy(50L)
 
-            assertEquals(0, completedCount)
+            assertEquals(0, exitFinishedCount)
 
             composeRule.mainClock.advanceTimeBy(DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS.toLong())
             composeRule.waitForIdle()
 
-            assertEquals(1, completedCount)
+            assertEquals(1, exitFinishedCount)
         } finally {
             composeRule.mainClock.autoAdvance = true
         }

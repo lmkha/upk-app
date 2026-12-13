@@ -1,19 +1,15 @@
 package com.example.upk.home.ui.tutorial.opensettings
 
 import androidx.lifecycle.ViewModel
-import com.example.upk.core.domain.tutorial.TutorialSegmentState
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
-import com.example.upk.core.domain.tutorial.TutorialSegmentStepMachine
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
 import com.example.upk.home.ui.tutorial.HomeTutorialTarget
-import dagger.assisted.Assisted
-import dagger.assisted.AssistedFactory
-import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import javax.inject.Inject
 
 enum class HomeOpenSettingsTutorialStep(
     override val targetKey: TutorialTargetKey,
@@ -21,50 +17,54 @@ enum class HomeOpenSettingsTutorialStep(
     OPEN_SETTINGS(HomeTutorialTarget.OPEN_SETTINGS_BUTTON),
 }
 
-val HOME_OPEN_SETTINGS_TUTORIAL_STEP_COUNT: Int = HomeOpenSettingsTutorialStep.entries.size
-
-typealias HomeOpenSettingsTutorialUiState =
-    TutorialSegmentState<HomeOpenSettingsTutorialStep, Unit>
+data class HomeOpenSettingsTutorialUiState(
+    val activeStep: HomeOpenSettingsTutorialStep? = null,
+    val pendingAdvance: Boolean = false,
+)
 
 sealed interface HomeOpenSettingsTutorialIntent {
+    data class StepChanged(
+        val step: HomeOpenSettingsTutorialStep?,
+    ) : HomeOpenSettingsTutorialIntent
+
     data object OpenSettingsClicked : HomeOpenSettingsTutorialIntent
-    data object NextClicked : HomeOpenSettingsTutorialIntent
-    data object PreviousClicked : HomeOpenSettingsTutorialIntent
-    data object SkipClicked : HomeOpenSettingsTutorialIntent
+
+    data object AdvanceConsumed : HomeOpenSettingsTutorialIntent
 }
 
-@HiltViewModel(assistedFactory = HomeOpenSettingsTutorialViewModel.Factory::class)
-class HomeOpenSettingsTutorialViewModel @AssistedInject constructor(
-    @Assisted("startAtLastStep") startAtLastStep: Boolean,
-    @Assisted("canGoBackToPreviousSegment") canGoBackToPreviousSegment: Boolean,
-) : ViewModel() {
+@HiltViewModel
+class HomeOpenSettingsTutorialViewModel @Inject constructor() : ViewModel() {
 
-    @AssistedFactory
-    interface Factory {
-        fun create(
-            @Assisted("startAtLastStep") startAtLastStep: Boolean,
-            @Assisted("canGoBackToPreviousSegment") canGoBackToPreviousSegment: Boolean,
-        ): HomeOpenSettingsTutorialViewModel
-    }
-
-    private val stepMachine = TutorialSegmentStepMachine(
-        steps = HomeOpenSettingsTutorialStep.entries,
-        canGoBackToPreviousSegment = canGoBackToPreviousSegment,
-        stateForStep = {},
-    )
-
-    private val _uiState = MutableStateFlow(
-        stepMachine.initialState(startAtLastStep = startAtLastStep),
-    )
+    private val _uiState = MutableStateFlow(HomeOpenSettingsTutorialUiState())
     val uiState: StateFlow<HomeOpenSettingsTutorialUiState> = _uiState.asStateFlow()
 
     fun onIntent(intent: HomeOpenSettingsTutorialIntent) {
         when (intent) {
-            HomeOpenSettingsTutorialIntent.OpenSettingsClicked,
-            HomeOpenSettingsTutorialIntent.NextClicked,
-            -> _uiState.update(stepMachine::advance)
-            HomeOpenSettingsTutorialIntent.PreviousClicked -> _uiState.update(stepMachine::previous)
-            HomeOpenSettingsTutorialIntent.SkipClicked -> _uiState.update(stepMachine::skip)
+            is HomeOpenSettingsTutorialIntent.StepChanged -> handleStepChanged(intent.step)
+            HomeOpenSettingsTutorialIntent.OpenSettingsClicked -> handleOpenSettingsClicked()
+            HomeOpenSettingsTutorialIntent.AdvanceConsumed -> {
+                _uiState.update { it.copy(pendingAdvance = false) }
+            }
+        }
+    }
+
+    private fun handleStepChanged(step: HomeOpenSettingsTutorialStep?) {
+        _uiState.update { state ->
+            if (step == state.activeStep) {
+                state
+            } else {
+                state.copy(activeStep = step)
+            }
+        }
+    }
+
+    private fun handleOpenSettingsClicked() {
+        _uiState.update { state ->
+            if (state.activeStep == HomeOpenSettingsTutorialStep.OPEN_SETTINGS) {
+                state.copy(pendingAdvance = true)
+            } else {
+                state
+            }
         }
     }
 }

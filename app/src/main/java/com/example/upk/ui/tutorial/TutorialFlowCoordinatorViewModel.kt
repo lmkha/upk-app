@@ -43,26 +43,74 @@ data class TutorialSegmentDescriptor(
     }
 }
 
+/**
+ * Current position inside a tutorial flow expressed by zero-based segment and local step indices.
+ */
+data class TutorialCursor(
+    val segmentIndex: Int,
+    val stepIndex: Int,
+) {
+    init {
+        require(segmentIndex >= 0) { "segmentIndex must be non-negative" }
+        require(stepIndex >= 0) { "stepIndex must be non-negative" }
+    }
+}
+
+/**
+ * Action scheduled by [TutorialFlowCoordinatorViewModel] once the outgoing segment finishes its
+ * exit reveal animation.
+ */
+sealed interface TutorialPendingTransition {
+    data class MoveTo(val target: TutorialCursor) : TutorialPendingTransition
+
+    data object CompleteFlow : TutorialPendingTransition
+
+    data class SkipFlow(val globalStepAtSkip: Int) : TutorialPendingTransition
+}
+
+/**
+ * Lifecycle phase of a multi-segment tutorial flow owned by [TutorialFlowCoordinatorViewModel].
+ */
+sealed interface TutorialFlowPhase {
+    data class Active(val cursor: TutorialCursor) : TutorialFlowPhase
+
+    data class Exiting(
+        val fromSegmentIndex: Int,
+        val fromStepIndex: Int,
+        val pending: TutorialPendingTransition,
+    ) : TutorialFlowPhase
+
+    data object Persisting : TutorialFlowPhase
+
+    data object Exited : TutorialFlowPhase
+}
+
 data class TutorialFlowUiState(
-    val activeSegmentIndex: Int = 0,
-    val localStepIndex: Int = 0,
+    val phase: TutorialFlowPhase = TutorialFlowPhase.Active(TutorialCursor(segmentIndex = 0, stepIndex = 0)),
     val segmentStepCounts: List<Int> = listOf(1),
     val enabledSegmentIndices: List<Int> = segmentStepCounts.indices.toList(),
     val session: TutorialSessionSnapshot = TutorialSessionSnapshot.Empty,
-    val enterAtLastStep: Boolean = false,
     val isSegmentTransition: Boolean = false,
-    val isPersisting: Boolean = false,
-    val isFlowExited: Boolean = false,
 ) {
+    val activeCursor: TutorialCursor?
+        get() = (phase as? TutorialFlowPhase.Active)?.cursor
+
     val totalSteps: Int
         get() = enabledSegmentIndices.sumOf { segmentStepCounts[it] }.coerceAtLeast(1)
 
     val currentGlobalStep: Int
-        get() {
-            val stepsBeforeActiveSegment = enabledSegmentIndices
-                .filter { it < activeSegmentIndex }
-                .sumOf { segmentStepCounts[it] }
-            return (stepsBeforeActiveSegment + localStepIndex + 1).coerceIn(1, totalSteps)
+        get() = when (val currentPhase = phase) {
+            is TutorialFlowPhase.Active -> globalStepFor(
+                segmentIndex = currentPhase.cursor.segmentIndex,
+                stepIndex = currentPhase.cursor.stepIndex,
+            )
+            is TutorialFlowPhase.Exiting -> globalStepFor(
+                segmentIndex = currentPhase.fromSegmentIndex,
+                stepIndex = currentPhase.fromStepIndex,
+            )
+            TutorialFlowPhase.Persisting,
+            TutorialFlowPhase.Exited,
+            -> totalSteps
         }
 
     val progress: TutorialProgress
@@ -71,30 +119,55 @@ data class TutorialFlowUiState(
             totalSteps = totalSteps,
         )
 
-    val isFinalSegment: Boolean
-        get() = isLastEnabledSegment(activeSegmentIndex)
-
     val canGoBack: Boolean
-        get() = currentGlobalStep > 1
+        get() {
+            val cursor = activeCursor ?: return false
+            return cursor.stepIndex > 0 || hasPreviousEnabledSegment(cursor.segmentIndex)
+        }
+
+    val isFinalStep: Boolean
+        get() {
+            val cursor = activeCursor ?: return false
+            return isLastEnabledSegment(cursor.segmentIndex) &&
+                cursor.stepIndex == segmentStepCounts[cursor.segmentIndex] - 1
+        }
+
+    fun activeStepIndexFor(segmentIndex: Int): Int? {
+        val cursor = activeCursor ?: return null
+        return if (cursor.segmentIndex == segmentIndex) cursor.stepIndex else null
+    }
 
     fun isLastEnabledSegment(segmentIndex: Int): Boolean =
         enabledSegmentIndices.none { it > segmentIndex }
 
     fun hasPreviousEnabledSegment(segmentIndex: Int): Boolean =
         enabledSegmentIndices.any { it < segmentIndex }
+
+    private fun globalStepFor(
+        segmentIndex: Int,
+        stepIndex: Int,
+    ): Int {
+        val stepsBeforeSegment = enabledSegmentIndices
+            .filter { it < segmentIndex }
+            .sumOf { segmentStepCounts[it] }
+        return (stepsBeforeSegment + stepIndex + 1).coerceIn(1, totalSteps)
+    }
 }
 
 sealed interface TutorialFlowIntent {
-    data class StepChanged(
-        val segmentIndex: Int,
-        val localStepIndex: Int,
-    ) : TutorialFlowIntent
-
-    data class SegmentCompleted(
+    data class NextRequested(
         val segmentIndex: Int,
     ) : TutorialFlowIntent
 
-    data class PreviousSegmentRequested(
+    data class PreviousRequested(
+        val segmentIndex: Int,
+    ) : TutorialFlowIntent
+
+    data class SkipRequested(
+        val segmentIndex: Int,
+    ) : TutorialFlowIntent
+
+    data class ExitAnimationFinished(
         val segmentIndex: Int,
     ) : TutorialFlowIntent
 
@@ -106,14 +179,12 @@ sealed interface TutorialFlowIntent {
     data class ClearSessionValue(
         val key: TutorialSessionKey<*>,
     ) : TutorialFlowIntent
-
-    data object FlowSkipped : TutorialFlowIntent
 }
 
 /**
- * Graph-scoped coordinator that orchestrates a multi-segment tutorial flow, manages shared
- * sandbox session state and conditional segments, tracks unified progress and analytics, and
- * awaits persistence completion before signaling flow exit.
+ * Graph-scoped single-source-of-truth coordinator that owns the tutorial cursor, exit animation
+ * handoff phase, shared sandbox session state, conditional segments, unified progress, analytics,
+ * and persistence before flow exit.
  */
 @HiltViewModel(assistedFactory = TutorialFlowCoordinatorViewModel.Factory::class)
 class TutorialFlowCoordinatorViewModel @AssistedInject constructor(
@@ -136,6 +207,7 @@ class TutorialFlowCoordinatorViewModel @AssistedInject constructor(
 
     init {
         require(segments.isNotEmpty()) { "segments must not be empty" }
+        require(segments.all { it.stepCount >= 1 }) { "Each segment must have at least 1 step" }
         initialEnabledSegmentIndices = computeEnabledSegmentIndices(TutorialSessionSnapshot.Empty)
         require(initialEnabledSegmentIndices.isNotEmpty()) {
             "At least one tutorial segment must be enabled"
@@ -144,7 +216,12 @@ class TutorialFlowCoordinatorViewModel @AssistedInject constructor(
 
     private val _uiState = MutableStateFlow(
         TutorialFlowUiState(
-            activeSegmentIndex = initialEnabledSegmentIndices.first(),
+            phase = TutorialFlowPhase.Active(
+                TutorialCursor(
+                    segmentIndex = initialEnabledSegmentIndices.first(),
+                    stepIndex = 0,
+                ),
+            ),
             segmentStepCounts = segments.map { it.stepCount },
             enabledSegmentIndices = initialEnabledSegmentIndices,
             session = TutorialSessionSnapshot.Empty,
@@ -154,80 +231,143 @@ class TutorialFlowCoordinatorViewModel @AssistedInject constructor(
 
     fun onIntent(intent: TutorialFlowIntent) {
         when (intent) {
-            is TutorialFlowIntent.StepChanged -> handleStepChanged(intent)
-            is TutorialFlowIntent.SegmentCompleted -> handleSegmentCompleted(intent)
-            is TutorialFlowIntent.PreviousSegmentRequested -> handlePreviousSegmentRequested(intent)
+            is TutorialFlowIntent.NextRequested -> handleNextRequested(intent)
+            is TutorialFlowIntent.PreviousRequested -> handlePreviousRequested(intent)
+            is TutorialFlowIntent.SkipRequested -> handleSkipRequested(intent)
+            is TutorialFlowIntent.ExitAnimationFinished -> handleExitAnimationFinished(intent)
             is TutorialFlowIntent.UpdateSessionValue<*> -> handleUpdateSessionValue(intent)
             is TutorialFlowIntent.ClearSessionValue -> handleClearSessionValue(intent)
-            TutorialFlowIntent.FlowSkipped -> handleFlowSkipped()
         }
     }
 
-    private fun handleStepChanged(intent: TutorialFlowIntent.StepChanged) {
+    private fun handleNextRequested(intent: TutorialFlowIntent.NextRequested) {
         val state = _uiState.value
-        if (state.isPersisting || state.isFlowExited || intent.segmentIndex != state.activeSegmentIndex) {
-            return
-        }
-        val maxStepIndex = state.segmentStepCounts[state.activeSegmentIndex] - 1
-        val clampedStepIndex = intent.localStepIndex.coerceIn(0, maxStepIndex)
-        _uiState.update {
-            it.copy(
-                localStepIndex = clampedStepIndex,
-                enterAtLastStep = false,
-            )
-        }
-    }
+        val activePhase = state.phase as? TutorialFlowPhase.Active ?: return
+        val cursor = activePhase.cursor
+        if (intent.segmentIndex != cursor.segmentIndex) return
 
-    private fun handleSegmentCompleted(intent: TutorialFlowIntent.SegmentCompleted) {
-        val state = _uiState.value
-        if (state.isPersisting || state.isFlowExited || intent.segmentIndex != state.activeSegmentIndex) {
-            return
-        }
-        val nextEnabledIndex = state.enabledSegmentIndices.firstOrNull { it > state.activeSegmentIndex }
-        if (nextEnabledIndex != null) {
+        val lastStepIndex = state.segmentStepCounts[cursor.segmentIndex] - 1
+        if (cursor.stepIndex < lastStepIndex) {
             _uiState.update {
                 it.copy(
-                    activeSegmentIndex = nextEnabledIndex,
-                    localStepIndex = 0,
-                    enterAtLastStep = false,
-                    isSegmentTransition = true,
+                    phase = TutorialFlowPhase.Active(
+                        cursor.copy(stepIndex = cursor.stepIndex + 1),
+                    ),
                 )
             }
+            return
+        }
+
+        val nextEnabledIndex = state.enabledSegmentIndices.firstOrNull { it > cursor.segmentIndex }
+        val pending = if (nextEnabledIndex != null) {
+            TutorialPendingTransition.MoveTo(
+                target = TutorialCursor(segmentIndex = nextEnabledIndex, stepIndex = 0),
+            )
         } else {
-            persistAndExit(
-                event = AppAnalyticsEvent.TutorialCompleted(flowKey = flow.key),
+            TutorialPendingTransition.CompleteFlow
+        }
+        _uiState.update {
+            it.copy(
+                phase = TutorialFlowPhase.Exiting(
+                    fromSegmentIndex = cursor.segmentIndex,
+                    fromStepIndex = cursor.stepIndex,
+                    pending = pending,
+                ),
             )
         }
     }
 
-    private fun handlePreviousSegmentRequested(intent: TutorialFlowIntent.PreviousSegmentRequested) {
+    private fun handlePreviousRequested(intent: TutorialFlowIntent.PreviousRequested) {
         val state = _uiState.value
-        if (state.isPersisting || state.isFlowExited || intent.segmentIndex != state.activeSegmentIndex) {
+        val activePhase = state.phase as? TutorialFlowPhase.Active ?: return
+        val cursor = activePhase.cursor
+        if (intent.segmentIndex != cursor.segmentIndex) return
+
+        if (cursor.stepIndex > 0) {
+            _uiState.update {
+                it.copy(
+                    phase = TutorialFlowPhase.Active(
+                        cursor.copy(stepIndex = cursor.stepIndex - 1),
+                    ),
+                )
+            }
             return
         }
+
         val previousEnabledIndex = state.enabledSegmentIndices.lastOrNull {
-            it < state.activeSegmentIndex
+            it < cursor.segmentIndex
         } ?: return
         val previousLastStepIndex = state.segmentStepCounts[previousEnabledIndex] - 1
         _uiState.update {
             it.copy(
-                activeSegmentIndex = previousEnabledIndex,
-                localStepIndex = previousLastStepIndex,
-                enterAtLastStep = true,
-                isSegmentTransition = true,
+                phase = TutorialFlowPhase.Exiting(
+                    fromSegmentIndex = cursor.segmentIndex,
+                    fromStepIndex = cursor.stepIndex,
+                    pending = TutorialPendingTransition.MoveTo(
+                        target = TutorialCursor(
+                            segmentIndex = previousEnabledIndex,
+                            stepIndex = previousLastStepIndex,
+                        ),
+                    ),
+                ),
             )
         }
     }
 
-    private fun <T : Any> handleUpdateSessionValue(intent: TutorialFlowIntent.UpdateSessionValue<T>) {
+    private fun handleSkipRequested(intent: TutorialFlowIntent.SkipRequested) {
         val state = _uiState.value
-        if (state.isPersisting || state.isFlowExited) {
-            return
+        val activePhase = state.phase as? TutorialFlowPhase.Active ?: return
+        val cursor = activePhase.cursor
+        if (intent.segmentIndex != cursor.segmentIndex) return
+
+        _uiState.update {
+            it.copy(
+                phase = TutorialFlowPhase.Exiting(
+                    fromSegmentIndex = cursor.segmentIndex,
+                    fromStepIndex = cursor.stepIndex,
+                    pending = TutorialPendingTransition.SkipFlow(
+                        globalStepAtSkip = state.currentGlobalStep,
+                    ),
+                ),
+            )
         }
-        val updatedSession = state.session.withValue(intent.key, intent.value)
+    }
+
+    private fun handleExitAnimationFinished(intent: TutorialFlowIntent.ExitAnimationFinished) {
+        val exitingPhase = _uiState.value.phase as? TutorialFlowPhase.Exiting ?: return
+        if (intent.segmentIndex != exitingPhase.fromSegmentIndex) return
+
+        when (val pending = exitingPhase.pending) {
+            is TutorialPendingTransition.MoveTo -> {
+                _uiState.update {
+                    it.copy(
+                        phase = TutorialFlowPhase.Active(pending.target),
+                        isSegmentTransition = true,
+                    )
+                }
+            }
+            TutorialPendingTransition.CompleteFlow -> {
+                persistAndExit(
+                    event = AppAnalyticsEvent.TutorialCompleted(flowKey = flow.key),
+                )
+            }
+            is TutorialPendingTransition.SkipFlow -> {
+                persistAndExit(
+                    event = AppAnalyticsEvent.TutorialSkipped(
+                        flowKey = flow.key,
+                        stepIndex = pending.globalStepAtSkip,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun <T : Any> handleUpdateSessionValue(intent: TutorialFlowIntent.UpdateSessionValue<T>) {
+        val activePhase = _uiState.value.phase as? TutorialFlowPhase.Active ?: return
+        val updatedSession = _uiState.value.session.withValue(intent.key, intent.value)
         val updatedEnabled = computeEnabledSegmentIndices(
             session = updatedSession,
-            fallbackIndex = state.activeSegmentIndex,
+            fallbackIndex = activePhase.cursor.segmentIndex,
         )
         _uiState.update {
             it.copy(
@@ -238,14 +378,11 @@ class TutorialFlowCoordinatorViewModel @AssistedInject constructor(
     }
 
     private fun handleClearSessionValue(intent: TutorialFlowIntent.ClearSessionValue) {
-        val state = _uiState.value
-        if (state.isPersisting || state.isFlowExited) {
-            return
-        }
-        val updatedSession = state.session.withoutValue(intent.key)
+        val activePhase = _uiState.value.phase as? TutorialFlowPhase.Active ?: return
+        val updatedSession = _uiState.value.session.withoutValue(intent.key)
         val updatedEnabled = computeEnabledSegmentIndices(
             session = updatedSession,
-            fallbackIndex = state.activeSegmentIndex,
+            fallbackIndex = activePhase.cursor.segmentIndex,
         )
         _uiState.update {
             it.copy(
@@ -270,22 +407,12 @@ class TutorialFlowCoordinatorViewModel @AssistedInject constructor(
         }
     }
 
-    private fun handleFlowSkipped() {
-        val state = _uiState.value
-        if (state.isPersisting || state.isFlowExited) {
+    private fun persistAndExit(event: AnalyticsEvent) {
+        val currentPhase = _uiState.value.phase
+        if (currentPhase == TutorialFlowPhase.Persisting || currentPhase == TutorialFlowPhase.Exited) {
             return
         }
-        persistAndExit(
-            event = AppAnalyticsEvent.TutorialSkipped(
-                flowKey = flow.key,
-                stepIndex = state.currentGlobalStep,
-            ),
-        )
-    }
-
-    private fun persistAndExit(event: AnalyticsEvent) {
-        if (_uiState.value.isPersisting || _uiState.value.isFlowExited) return
-        _uiState.update { it.copy(isPersisting = true) }
+        _uiState.update { it.copy(phase = TutorialFlowPhase.Persisting) }
 
         viewModelScope.launch {
             try {
@@ -293,15 +420,10 @@ class TutorialFlowCoordinatorViewModel @AssistedInject constructor(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
-                // Keep flow excitable even if persistence fails.
+                // Keep flow exitable even if persistence fails.
             }
             analyticsTracker.logEvent(event)
-            _uiState.update {
-                it.copy(
-                    isPersisting = false,
-                    isFlowExited = true,
-                )
-            }
+            _uiState.update { it.copy(phase = TutorialFlowPhase.Exited) }
         }
     }
 }

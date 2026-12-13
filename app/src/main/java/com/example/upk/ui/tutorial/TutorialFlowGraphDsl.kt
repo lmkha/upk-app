@@ -5,7 +5,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.runtime.Composable
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -15,6 +14,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
+import com.example.upk.core.ui.tutorial.TutorialSegmentEntry
 import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.ui.navigation.Destination
@@ -57,6 +57,20 @@ internal class TutorialFlowGraphBuilder(
 
     fun registerSegmentSpec(
         route: Destination.Screen,
+        entry: TutorialSegmentEntry,
+        isEnabled: ((TutorialSessionSnapshot) -> Boolean)? = null,
+        overlayConfig: TutorialOverlayConfig? = null,
+    ) {
+        registerSegmentSpec(
+            route = route,
+            stepCount = entry.stepCount,
+            isEnabled = isEnabled,
+            overlayConfig = overlayConfig,
+        )
+    }
+
+    fun registerSegmentSpec(
+        route: Destination.Screen,
         stepCount: Int,
         isEnabled: ((TutorialSessionSnapshot) -> Boolean)? = null,
         overlayConfig: TutorialOverlayConfig? = null,
@@ -92,14 +106,13 @@ internal class TutorialFlowGraphBuilder(
 
     inline fun <reified Route : Destination.Screen> segment(
         route: Route,
-        stepCount: Int,
+        entry: TutorialSegmentEntry,
         noinline isEnabled: ((TutorialSessionSnapshot) -> Boolean)? = null,
         overlayConfig: TutorialOverlayConfig? = null,
-        noinline content: @Composable (TutorialSegmentBindings) -> Unit,
     ) {
         addSegment(
             route = route,
-            stepCount = stepCount,
+            stepCount = entry.stepCount,
             isEnabled = isEnabled?.let(::TutorialSegmentCondition)
                 ?: AlwaysEnabledTutorialSegmentCondition,
             overlayConfig = overlayConfig ?: defaultOverlayConfig,
@@ -110,7 +123,7 @@ internal class TutorialFlowGraphBuilder(
                     backStackEntry = backStackEntry,
                     config = config,
                     segmentIndex = segmentIndex,
-                    content = content,
+                    entry = entry,
                 )
             }
         }
