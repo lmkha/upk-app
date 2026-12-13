@@ -20,15 +20,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
-import com.example.upk.core.domain.tutorial.TutorialSessionKey
-import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
 import com.example.upk.core.ui.tutorial.effect.DEFAULT_TUTORIAL_EXIT_REVEAL_DURATION_MS
 import com.example.upk.core.ui.tutorial.effect.TutorialScrimEffect
 import com.example.upk.core.ui.tutorial.model.LocalTutorialOverlayConfig
 import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
 import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
-import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.core.ui.tutorial.model.TutorialTooltipContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,49 +42,6 @@ private enum class ScaffoldTestStep(
 ) : TutorialSegmentStep {
     FIRST(ScaffoldTestTargetKey.PRIMARY_ACTION),
     SECOND(ScaffoldTestTargetKey.PRIMARY_ACTION),
-}
-
-private class FakeScaffoldSegmentController(
-    initialStepIndex: Int? = 0,
-    canGoBack: Boolean = false,
-) : TutorialSegmentController {
-    override var activeStepIndex by mutableStateOf(initialStepIndex)
-    override var progress: TutorialProgress? by mutableStateOf(null)
-    override var canGoBack by mutableStateOf(canGoBack)
-    override var isFinalStep by mutableStateOf(false)
-    override var session: TutorialSessionSnapshot by mutableStateOf(TutorialSessionSnapshot.Empty)
-
-    var nextCount = 0
-    var previousCount = 0
-    var skipCount = 0
-    var exitFinishedCount = 0
-
-    override fun next() {
-        nextCount++
-    }
-
-    override fun previous() {
-        previousCount++
-    }
-
-    override fun skip() {
-        skipCount++
-    }
-
-    override fun onExitAnimationFinished() {
-        exitFinishedCount++
-    }
-
-    override fun <T : Any> updateSession(
-        key: TutorialSessionKey<T>,
-        value: T,
-    ) {
-        session = session.withValue(key, value)
-    }
-
-    override fun clearSession(key: TutorialSessionKey<*>) {
-        session = session.withoutValue(key)
-    }
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -185,61 +139,6 @@ class TutorialSegmentScaffoldTest {
 
         composeRule.runOnIdle {
             assertEquals(1, previousClicks)
-        }
-    }
-
-    @Test
-    fun controllerOverloadWiresStepMappingAndNavigationActions() {
-        val controller = FakeScaffoldSegmentController(
-            initialStepIndex = 0,
-            canGoBack = true,
-        )
-
-        composeRule.setContent {
-            MaterialTheme {
-                TutorialSegmentScaffold(
-                    controller = controller,
-                    steps = ScaffoldTestStep.entries,
-                    tooltipContent = { step ->
-                        TutorialTooltipContent(
-                            title = "Step ${step.ordinal + 1}",
-                            description = "Tap Primary to continue.",
-                            nextLabel = "Next",
-                            previousLabel = if (controller.canGoBack) "Previous" else null,
-                        )
-                    },
-                    overlayConfig = TutorialOverlayConfig(motion = TutorialMotionSpec.Instant),
-                ) {
-                    Button(
-                        onClick = {},
-                        modifier = Modifier.tutorialTarget(ScaffoldTestTargetKey.PRIMARY_ACTION),
-                    ) {
-                        Text("Primary")
-                    }
-                }
-            }
-        }
-
-        composeRule.onNodeWithText("Step 1").assertIsDisplayed()
-        composeRule.onNodeWithText("Next").performClick()
-        composeRule.onNodeWithText("Previous").performClick()
-        composeRule.onNodeWithContentDescription("Close tutorial").performClick()
-
-        composeRule.runOnIdle {
-            assertEquals(1, controller.nextCount)
-            assertEquals(1, controller.previousCount)
-            assertEquals(1, controller.skipCount)
-        }
-
-        controller.activeStepIndex = 1
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Step 2").assertIsDisplayed()
-
-        controller.activeStepIndex = null
-        composeRule.waitForIdle()
-
-        composeRule.runOnIdle {
-            assertEquals(1, controller.exitFinishedCount)
         }
     }
 

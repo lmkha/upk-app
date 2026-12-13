@@ -17,43 +17,8 @@ import com.example.upk.core.ui.tutorial.state.LocalTutorialOverlayState
 import com.example.upk.core.ui.tutorial.state.rememberTutorialOverlayState
 
 /**
- * Shared scaffold for a tutorial segment screen driven by a [TutorialSegmentController].
- *
- * Maps `controller.activeStepIndex` into `steps`, provides [LocalTutorialOverlayState], scrolls
- * targets into view, and forwards step actions and `onExitAnimationFinished` directly to
- * `controller`.
- */
-@Composable
-fun <Step : TutorialSegmentStep> TutorialSegmentScaffold(
-    controller: TutorialSegmentController,
-    steps: List<Step>,
-    tooltipContent: (Step) -> TutorialTooltipContent,
-    modifier: Modifier = Modifier,
-    backBehavior: TutorialBackBehavior = TutorialBackBehavior.STEP_BACK_OR_DISMISS,
-    onRequestScrollToTarget: ((Step) -> Unit)? = null,
-    overlayConfig: TutorialOverlayConfig = LocalTutorialOverlayConfig.current,
-    content: @Composable () -> Unit,
-) {
-    val currentStep = controller.activeStepIndex?.let { steps.getOrNull(it) }
-    TutorialSegmentScaffold(
-        currentStep = currentStep,
-        tooltipContent = tooltipContent,
-        onNextClick = controller::next,
-        onDismissClick = controller::skip,
-        modifier = modifier,
-        canGoBack = controller.canGoBack,
-        onPreviousClick = controller::previous,
-        backBehavior = backBehavior,
-        onRequestScrollToTarget = onRequestScrollToTarget,
-        overlayConfig = overlayConfig,
-        onExitAnimationFinished = controller::onExitAnimationFinished,
-        content = content,
-    )
-}
-
-/**
- * Low-level shared scaffold for a tutorial segment screen. Provides [LocalTutorialOverlayState],
- * brings active targets into view, and renders [TutorialOverlay] over `content`.
+ * Shared scaffold for a tutorial segment screen. Provides [LocalTutorialOverlayState], brings active
+ * targets into view, and renders [TutorialOverlay] over `content`.
  */
 @Composable
 fun <Step : TutorialSegmentStep> TutorialSegmentScaffold(

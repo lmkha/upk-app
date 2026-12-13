@@ -2,9 +2,6 @@ package com.example.upk.settings.ui.tutorial
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -12,68 +9,68 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.upk.core.domain.tutorial.TutorialFlowController
+import com.example.upk.core.domain.tutorial.TutorialSegmentId
+import com.example.upk.core.domain.tutorial.TutorialSegmentSnapshot
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
-import com.example.upk.core.ui.tutorial.TutorialSegmentController
 import com.example.upk.core.ui.tutorial.model.LocalTutorialOverlayConfig
 import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
 import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
-import com.example.upk.core.ui.tutorial.model.TutorialProgress
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private class FakeSettingsTutorialSegmentController(
+private class FakeSettingsTutorialFlowController(
     initialStepIndex: Int? = 0,
     private val totalSteps: Int = SettingsTutorialStep.entries.size,
     private val canGoBackToPreviousSegment: Boolean = false,
     private val isFinalSegment: Boolean = false,
-) : TutorialSegmentController {
-    override var activeStepIndex: Int? by mutableStateOf(initialStepIndex)
-    override var session: TutorialSessionSnapshot by mutableStateOf(TutorialSessionSnapshot.Empty)
+) : TutorialFlowController {
+
+    private var currentStepIndex: Int? = initialStepIndex
+    private var currentSession: TutorialSessionSnapshot = TutorialSessionSnapshot.Empty
+    private val snapshot = MutableStateFlow(buildSnapshot())
 
     var completedCount = 0
     var skippedCount = 0
     var exitFinishedCount = 0
 
-    override val progress: TutorialProgress?
-        get() = activeStepIndex?.let { step ->
-            TutorialProgress(currentStep = step + 1, totalSteps = totalSteps)
-        }
+    override fun observeSegment(segmentId: TutorialSegmentId): Flow<TutorialSegmentSnapshot> =
+        snapshot.asStateFlow()
 
-    override val canGoBack: Boolean
-        get() = activeStepIndex?.let { it > 0 || canGoBackToPreviousSegment } ?: false
-
-    override val isFinalStep: Boolean
-        get() = isFinalSegment && activeStepIndex == SettingsTutorialStep.entries.lastIndex
-
-    override fun next() {
-        val current = activeStepIndex ?: return
+    override fun next(segmentId: TutorialSegmentId) {
+        val current = currentStepIndex ?: return
         if (current < SettingsTutorialStep.entries.lastIndex) {
-            activeStepIndex = current + 1
+            currentStepIndex = current + 1
         } else {
             completedCount++
-            activeStepIndex = null
+            currentStepIndex = null
         }
+        snapshot.value = buildSnapshot()
     }
 
-    override fun previous() {
-        val current = activeStepIndex ?: return
+    override fun previous(segmentId: TutorialSegmentId) {
+        val current = currentStepIndex ?: return
         if (current > 0) {
-            activeStepIndex = current - 1
+            currentStepIndex = current - 1
         } else if (canGoBackToPreviousSegment) {
-            activeStepIndex = null
+            currentStepIndex = null
         }
+        snapshot.value = buildSnapshot()
     }
 
-    override fun skip() {
+    override fun skip(segmentId: TutorialSegmentId) {
         skippedCount++
-        activeStepIndex = null
+        currentStepIndex = null
+        snapshot.value = buildSnapshot()
     }
 
-    override fun onExitAnimationFinished() {
+    override fun onExitAnimationFinished(segmentId: TutorialSegmentId) {
         exitFinishedCount++
     }
 
@@ -81,11 +78,25 @@ private class FakeSettingsTutorialSegmentController(
         key: TutorialSessionKey<T>,
         value: T,
     ) {
-        session = session.withValue(key, value)
+        currentSession = currentSession.withValue(key, value)
+        snapshot.value = buildSnapshot()
     }
 
     override fun clearSession(key: TutorialSessionKey<*>) {
-        session = session.withoutValue(key)
+        currentSession = currentSession.withoutValue(key)
+        snapshot.value = buildSnapshot()
+    }
+
+    private fun buildSnapshot(): TutorialSegmentSnapshot {
+        val step = currentStepIndex
+        return TutorialSegmentSnapshot(
+            activeStepIndex = step,
+            currentGlobalStep = ((step ?: 0) + 1).coerceIn(1, totalSteps),
+            totalSteps = totalSteps,
+            canGoBack = step != null && (step > 0 || canGoBackToPreviousSegment),
+            isFinalStep = isFinalSegment && step == SettingsTutorialStep.entries.lastIndex,
+            session = currentSession,
+        )
     }
 }
 
@@ -95,8 +106,8 @@ class SettingsTutorialScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun setContent(controller: FakeSettingsTutorialSegmentController) {
-        val viewModel = SettingsTutorialViewModel()
+    private fun setContent(controller: FakeSettingsTutorialFlowController) {
+        val viewModel = SettingsTutorialViewModel(controller)
         composeRule.setContent {
             MaterialTheme {
                 CompositionLocalProvider(
@@ -104,10 +115,7 @@ class SettingsTutorialScreenTest {
                         motion = TutorialMotionSpec.Instant,
                     ),
                 ) {
-                    SettingsTutorialScreen(
-                        controller = controller,
-                        viewModel = viewModel,
-                    )
+                    SettingsTutorialScreen(viewModel = viewModel)
                 }
             }
         }
@@ -115,7 +123,7 @@ class SettingsTutorialScreenTest {
 
     @Test
     fun completingFourStepsFinishesSegmentAndExitAnimation() {
-        val controller = FakeSettingsTutorialSegmentController()
+        val controller = FakeSettingsTutorialFlowController()
         setContent(controller)
 
         composeRule.onNodeWithText("Try Dark mode").assertIsDisplayed()
@@ -138,7 +146,7 @@ class SettingsTutorialScreenTest {
 
     @Test
     fun selectingOffStepThemePreviewsWithoutAdvancingStep() {
-        val controller = FakeSettingsTutorialSegmentController()
+        val controller = FakeSettingsTutorialFlowController()
         setContent(controller)
 
         composeRule.onNodeWithText("Try Dark mode").assertIsDisplayed()
@@ -157,7 +165,7 @@ class SettingsTutorialScreenTest {
 
     @Test
     fun clickingPreviousMovesBackToPreviousStepAndRestoresSampleTheme() {
-        val controller = FakeSettingsTutorialSegmentController()
+        val controller = FakeSettingsTutorialFlowController()
         setContent(controller)
 
         composeRule.onNodeWithText("Try Dark mode").assertIsDisplayed()
@@ -173,7 +181,7 @@ class SettingsTutorialScreenTest {
 
     @Test
     fun clickingCloseInvokesSkipAndFinishesExit() {
-        val controller = FakeSettingsTutorialSegmentController()
+        val controller = FakeSettingsTutorialFlowController()
         setContent(controller)
 
         composeRule.onNodeWithText("Try Dark mode").assertIsDisplayed()
@@ -187,7 +195,7 @@ class SettingsTutorialScreenTest {
 
     @Test
     fun finalStepDisplaysProgressAndDoneLabelWhenIsFinalSegmentIsTrue() {
-        val controller = FakeSettingsTutorialSegmentController(
+        val controller = FakeSettingsTutorialFlowController(
             initialStepIndex = SettingsTutorialStep.TAP_BACK.ordinal,
             isFinalSegment = true,
         )
@@ -196,8 +204,5 @@ class SettingsTutorialScreenTest {
         composeRule.onNodeWithText("Return to Home").assertIsDisplayed()
         composeRule.onNodeWithText("4 / 4").assertIsDisplayed()
         composeRule.onNodeWithText("Done").assertIsDisplayed()
-        composeRule.runOnIdle {
-            assertTrue(controller.canGoBack)
-        }
     }
 }

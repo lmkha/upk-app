@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -13,54 +12,40 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
-import com.example.upk.core.domain.tutorial.TutorialSessionKey
-import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
-import com.example.upk.core.ui.tutorial.TutorialSegmentController
 import com.example.upk.core.ui.tutorial.TutorialSegmentEntry
 import com.example.upk.core.ui.tutorial.model.LocalTutorialOverlayConfig
 import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
-import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.tutorial.domain.models.TutorialFlowPhase
+import com.example.upk.tutorial.domain.models.TutorialFlowState
+import com.example.upk.tutorial.domain.models.TutorialSegmentDescriptor
 import com.example.upk.ui.navigation.Destination
+import kotlinx.coroutines.flow.StateFlow
 
 internal data class TutorialFlowGraphConfig(
     val flow: TutorialFlow,
     val graphRoute: Destination.Graph,
     val segmentRoutes: List<Destination.Screen>,
-    val segmentStepCounts: List<Int>,
-    val segmentConditions: List<TutorialSegmentCondition> = List(segmentRoutes.size) {
-        AlwaysEnabledTutorialSegmentCondition
-    },
+    val segmentDescriptors: List<TutorialSegmentDescriptor>,
     val segmentOverlayConfigs: List<TutorialOverlayConfig> = List(segmentRoutes.size) {
         TutorialOverlayConfig.Default
     },
 ) {
     init {
         require(segmentRoutes.isNotEmpty()) { "segmentRoutes must not be empty" }
-        require(segmentRoutes.size == segmentStepCounts.size) {
-            "segmentRoutes and segmentStepCounts must have the same size"
-        }
-        require(segmentRoutes.size == segmentConditions.size) {
-            "segmentRoutes and segmentConditions must have the same size"
+        require(segmentRoutes.size == segmentDescriptors.size) {
+            "segmentRoutes and segmentDescriptors must have the same size"
         }
         require(segmentRoutes.size == segmentOverlayConfigs.size) {
             "segmentRoutes and segmentOverlayConfigs must have the same size"
         }
-        require(segmentStepCounts.all { it > 0 }) {
-            "Each segment step count must be positive"
-        }
         require(segmentRoutes.distinct().size == segmentRoutes.size) {
             "segmentRoutes must not contain duplicate routes"
         }
-    }
-
-    val segmentDescriptors: List<TutorialSegmentDescriptor>
-        get() = segmentStepCounts.zip(segmentConditions) { stepCount, condition ->
-            TutorialSegmentDescriptor(
-                stepCount = stepCount,
-                isEnabled = condition,
-            )
+        require(segmentDescriptors.map { it.id }.distinct().size == segmentDescriptors.size) {
+            "segmentDescriptors must not contain duplicate TutorialSegmentId values"
         }
+    }
 }
 
 internal sealed interface TutorialSegmentNavigationAction<out T : Any> {
@@ -74,61 +59,30 @@ internal sealed interface TutorialSegmentNavigationAction<out T : Any> {
 }
 
 internal fun <T : Any> resolveTutorialSegmentNavigation(
-    state: TutorialFlowUiState,
+    state: TutorialFlowState,
+    sessionId: Long,
     segmentIndex: Int,
     segmentRoutes: List<T>,
-): TutorialSegmentNavigationAction<T> = when (val phase = state.phase) {
-    TutorialFlowPhase.Exited -> TutorialSegmentNavigationAction.ExitFlow
-    is TutorialFlowPhase.Active -> {
-        val targetIndex = phase.cursor.segmentIndex
-        if (targetIndex != segmentIndex && targetIndex in segmentRoutes.indices) {
-            TutorialSegmentNavigationAction.NavigateToSegment(
-                targetRoute = segmentRoutes[targetIndex],
-            )
-        } else {
-            TutorialSegmentNavigationAction.None
+): TutorialSegmentNavigationAction<T> {
+    if (state.sessionId != sessionId) {
+        return TutorialSegmentNavigationAction.None
+    }
+    return when (val phase = state.phase) {
+        TutorialFlowPhase.Exited -> TutorialSegmentNavigationAction.ExitFlow
+        is TutorialFlowPhase.Active -> {
+            val targetIndex = phase.cursor.segmentIndex
+            if (targetIndex != segmentIndex && targetIndex in segmentRoutes.indices) {
+                TutorialSegmentNavigationAction.NavigateToSegment(
+                    targetRoute = segmentRoutes[targetIndex],
+                )
+            } else {
+                TutorialSegmentNavigationAction.None
+            }
         }
-    }
-    is TutorialFlowPhase.Exiting,
-    TutorialFlowPhase.Persisting,
-    -> TutorialSegmentNavigationAction.None
-}
-
-@Stable
-private class CoordinatorTutorialSegmentController(
-    private val coordinator: TutorialFlowCoordinatorViewModel,
-    private val segmentIndex: Int,
-    override val activeStepIndex: Int?,
-    override val progress: TutorialProgress?,
-    override val canGoBack: Boolean,
-    override val isFinalStep: Boolean,
-    override val session: TutorialSessionSnapshot,
-) : TutorialSegmentController {
-    override fun next() {
-        coordinator.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = segmentIndex))
-    }
-
-    override fun previous() {
-        coordinator.onIntent(TutorialFlowIntent.PreviousRequested(segmentIndex = segmentIndex))
-    }
-
-    override fun skip() {
-        coordinator.onIntent(TutorialFlowIntent.SkipRequested(segmentIndex = segmentIndex))
-    }
-
-    override fun onExitAnimationFinished() {
-        coordinator.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = segmentIndex))
-    }
-
-    override fun <T : Any> updateSession(
-        key: TutorialSessionKey<T>,
-        value: T,
-    ) {
-        coordinator.onIntent(TutorialFlowIntent.UpdateSessionValue(key = key, value = value))
-    }
-
-    override fun clearSession(key: TutorialSessionKey<*>) {
-        coordinator.onIntent(TutorialFlowIntent.ClearSessionValue(key = key))
+        TutorialFlowPhase.Idle,
+        is TutorialFlowPhase.Exiting,
+        TutorialFlowPhase.Persisting,
+        -> TutorialSegmentNavigationAction.None
     }
 }
 
@@ -147,9 +101,9 @@ internal fun TutorialSegmentHost(
     val graphEntry = remember(backStackEntry, config.graphRoute) {
         navController.getBackStackEntry(config.graphRoute)
     }
-    val coordinator = hiltViewModel<
-        TutorialFlowCoordinatorViewModel,
-        TutorialFlowCoordinatorViewModel.Factory,
+    val hostViewModel = hiltViewModel<
+        TutorialFlowHostViewModel,
+        TutorialFlowHostViewModel.Factory,
         >(
         viewModelStoreOwner = graphEntry,
         creationCallback = { factory ->
@@ -162,7 +116,8 @@ internal fun TutorialSegmentHost(
     val currentRoute = config.segmentRoutes[segmentIndex]
 
     TutorialSegmentHost(
-        coordinator = coordinator,
+        flowState = hostViewModel.state,
+        sessionId = hostViewModel.sessionId,
         segmentIndex = segmentIndex,
         segmentRoutes = config.segmentRoutes,
         overlayConfig = config.segmentOverlayConfigs[segmentIndex],
@@ -180,40 +135,41 @@ internal fun TutorialSegmentHost(
                 inclusive = true,
             )
         },
-    ) { controller ->
-        entry.Content(
-            controller = controller,
-            modifier = Modifier.fillMaxSize(),
-        )
+    ) {
+        entry.Content(modifier = Modifier.fillMaxSize())
     }
 }
 
 @Composable
 internal fun <T : Any> TutorialSegmentHost(
-    coordinator: TutorialFlowCoordinatorViewModel,
+    flowState: StateFlow<TutorialFlowState>,
+    sessionId: Long,
     segmentIndex: Int,
     segmentRoutes: List<T>,
     onNavigateToSegment: (T) -> Unit,
     onExitFlow: () -> Unit,
     overlayConfig: TutorialOverlayConfig = TutorialOverlayConfig.Default,
-    content: @Composable (TutorialSegmentController) -> Unit,
+    content: @Composable () -> Unit,
 ) {
     require(segmentIndex in segmentRoutes.indices) {
         "segmentIndex $segmentIndex out of bounds for ${segmentRoutes.size} segments"
     }
 
-    val coordinatorState by coordinator.uiState.collectAsStateWithLifecycle()
+    val state by flowState.collectAsStateWithLifecycle()
     val currentOnNavigateToSegment by rememberUpdatedState(onNavigateToSegment)
     val currentOnExitFlow by rememberUpdatedState(onExitFlow)
 
     LaunchedEffect(
-        coordinatorState.phase,
+        state.sessionId,
+        state.phase,
+        sessionId,
         segmentIndex,
         segmentRoutes,
     ) {
         when (
             val action = resolveTutorialSegmentNavigation(
-                state = coordinatorState,
+                state = state,
+                sessionId = sessionId,
                 segmentIndex = segmentIndex,
                 segmentRoutes = segmentRoutes,
             )
@@ -226,28 +182,7 @@ internal fun <T : Any> TutorialSegmentHost(
         }
     }
 
-    val activeStepIndex = coordinatorState.activeStepIndexFor(segmentIndex)
-    val controller = remember(
-        coordinator,
-        segmentIndex,
-        activeStepIndex,
-        coordinatorState.progress,
-        coordinatorState.canGoBack,
-        coordinatorState.isFinalStep,
-        coordinatorState.session,
-    ) {
-        CoordinatorTutorialSegmentController(
-            coordinator = coordinator,
-            segmentIndex = segmentIndex,
-            activeStepIndex = activeStepIndex,
-            progress = coordinatorState.progress,
-            canGoBack = coordinatorState.canGoBack,
-            isFinalStep = coordinatorState.isFinalStep,
-            session = coordinatorState.session,
-        )
-    }
-
-    val effectiveSettleDelayMs = if (coordinatorState.isSegmentTransition) {
+    val effectiveSettleDelayMs = if (state.sessionId == sessionId && state.isSegmentTransition) {
         overlayConfig.motion.segmentHandoffSettleDelayMs
     } else {
         overlayConfig.motion.settleDelayMs
@@ -263,6 +198,6 @@ internal fun <T : Any> TutorialSegmentHost(
     }
 
     CompositionLocalProvider(LocalTutorialOverlayConfig provides resolvedOverlayConfig) {
-        content(controller)
+        content()
     }
 }

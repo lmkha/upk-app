@@ -1,31 +1,50 @@
 package com.example.upk.settings.ui.tutorial
 
+import com.example.upk.core.domain.tutorial.TutorialSegmentId
+import com.example.upk.core.domain.tutorial.TutorialSegmentSnapshot
+import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.settings.domain.models.ThemeMode
+import com.example.upk.settings.ui.MainDispatcherRule
 import com.example.upk.settings.ui.SettingsIntent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 class SettingsTutorialViewModelTest {
 
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private lateinit var flowController: FakeTutorialFlowController
+
+    @Before
+    fun setUp() {
+        flowController = FakeTutorialFlowController()
+    }
+
     @Test
-    fun `SettingsTutorialSegment stepCount matches SettingsTutorialStep entries size`() {
+    fun `SettingsTutorialSegment id and stepCount match contract`() {
+        assertEquals(TutorialSegmentId("settings_appearance"), SettingsTutorialSegment.id)
         assertEquals(SettingsTutorialStep.entries.size, SettingsTutorialSegment.stepCount)
     }
 
     @Test
-    fun `initial state starts with null activeStep and SYSTEM sample theme`() {
-        val viewModel = SettingsTutorialViewModel()
+    fun `initial state starts inactive when snapshot activeStepIndex is null`() {
+        val viewModel = SettingsTutorialViewModel(flowController)
 
         val state = viewModel.uiState.value
 
+        assertEquals(listOf(SettingsTutorialSegment.id), flowController.observedSegmentIds)
         assertNull(state.activeStep)
-        assertEquals(SettingsTutorialStep.SELECT_DARK, state.lastActiveStep)
+        assertNull(state.progress)
         assertEquals(ThemeMode.SYSTEM, state.sampleState.themeMode)
         assertFalse(state.sampleState.isLoading)
-        assertFalse(state.pendingAdvance)
+        assertFalse(state.canGoBack)
+        assertFalse(state.isFinalStep)
     }
 
     @Test
@@ -37,121 +56,185 @@ class SettingsTutorialViewModelTest {
     }
 
     @Test
-    fun `StepChanged updates activeStep, lastActiveStep, and deterministic sampleState`() {
-        val viewModel = SettingsTutorialViewModel()
+    fun `observing snapshot updates activeStep, progress, flags, and sampleState`() {
+        val viewModel = SettingsTutorialViewModel(flowController)
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_LIGHT))
+        flowController.emitSnapshot(
+            TutorialSegmentSnapshot(
+                activeStepIndex = SettingsTutorialStep.SELECT_LIGHT.ordinal,
+                currentGlobalStep = 2,
+                totalSteps = 5,
+                canGoBack = true,
+                isFinalStep = false,
+            ),
+        )
         var state = viewModel.uiState.value
         assertEquals(SettingsTutorialStep.SELECT_LIGHT, state.activeStep)
-        assertEquals(SettingsTutorialStep.SELECT_LIGHT, state.lastActiveStep)
+        assertEquals(TutorialProgress(currentStep = 2, totalSteps = 5), state.progress)
+        assertTrue(state.canGoBack)
+        assertFalse(state.isFinalStep)
         assertEquals(ThemeMode.DARK, state.sampleState.themeMode)
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_DARK))
+        flowController.emitSnapshot(
+            TutorialSegmentSnapshot(
+                activeStepIndex = SettingsTutorialStep.TAP_BACK.ordinal,
+                currentGlobalStep = 4,
+                totalSteps = 4,
+                canGoBack = true,
+                isFinalStep = true,
+            ),
+        )
         state = viewModel.uiState.value
-        assertEquals(SettingsTutorialStep.SELECT_DARK, state.activeStep)
-        assertEquals(SettingsTutorialStep.SELECT_DARK, state.lastActiveStep)
+        assertEquals(SettingsTutorialStep.TAP_BACK, state.activeStep)
+        assertEquals(TutorialProgress(currentStep = 4, totalSteps = 4), state.progress)
+        assertTrue(state.isFinalStep)
         assertEquals(ThemeMode.SYSTEM, state.sampleState.themeMode)
     }
 
     @Test
-    fun `StepChanged with identical activeStep preserves off-step preview theme`() {
-        val viewModel = SettingsTutorialViewModel()
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_DARK))
+    fun `snapshot with identical activeStep preserves off-step preview theme`() {
+        flowController = FakeTutorialFlowController(
+            TutorialSegmentSnapshot(
+                activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal,
+                currentGlobalStep = 1,
+                totalSteps = 4,
+            ),
+        )
+        val viewModel = SettingsTutorialViewModel(flowController)
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.LIGHT)),
         )
         assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.sampleState.themeMode)
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_DARK))
+        flowController.emitSnapshot(
+            TutorialSegmentSnapshot(
+                activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal,
+                currentGlobalStep = 1,
+                totalSteps = 5,
+                canGoBack = true,
+            ),
+        )
 
         assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.sampleState.themeMode)
+        assertTrue(viewModel.uiState.value.canGoBack)
     }
 
     @Test
-    fun `StepChanged null preserves lastActiveStep and sampleState during exit animation`() {
-        val viewModel = SettingsTutorialViewModel()
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_SYSTEM))
+    fun `snapshot with null activeStepIndex preserves sampleState during exit animation`() {
+        flowController = FakeTutorialFlowController(
+            TutorialSegmentSnapshot(
+                activeStepIndex = SettingsTutorialStep.SELECT_SYSTEM.ordinal,
+                currentGlobalStep = 3,
+                totalSteps = 4,
+            ),
+        )
+        val viewModel = SettingsTutorialViewModel(flowController)
         assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.sampleState.themeMode)
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(null))
+        flowController.emitSnapshot(TutorialSegmentSnapshot(activeStepIndex = null))
 
         val state = viewModel.uiState.value
         assertNull(state.activeStep)
-        assertEquals(SettingsTutorialStep.SELECT_SYSTEM, state.lastActiveStep)
+        assertNull(state.progress)
         assertEquals(ThemeMode.LIGHT, state.sampleState.themeMode)
     }
 
     @Test
-    fun `matching theme selection sets pendingAdvance and AdvanceConsumed clears it`() {
-        val viewModel = SettingsTutorialViewModel()
+    fun `matching theme selection calls flowController next for each theme step`() {
+        flowController = FakeTutorialFlowController(
+            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
+        )
+        val viewModel = SettingsTutorialViewModel(flowController)
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_DARK))
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.DARK)),
         )
-        assertTrue(viewModel.uiState.value.pendingAdvance)
-        viewModel.onIntent(SettingsTutorialIntent.AdvanceConsumed)
-        assertFalse(viewModel.uiState.value.pendingAdvance)
+        assertEquals(listOf(SettingsTutorialSegment.id), flowController.nextIds)
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_LIGHT))
+        flowController.emitSnapshot(
+            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_LIGHT.ordinal),
+        )
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.LIGHT)),
         )
-        assertTrue(viewModel.uiState.value.pendingAdvance)
-        viewModel.onIntent(SettingsTutorialIntent.AdvanceConsumed)
+        assertEquals(2, flowController.nextIds.size)
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_SYSTEM))
+        flowController.emitSnapshot(
+            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_SYSTEM.ordinal),
+        )
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.SYSTEM)),
         )
-        assertTrue(viewModel.uiState.value.pendingAdvance)
+        assertEquals(3, flowController.nextIds.size)
     }
 
     @Test
-    fun `non-matching theme selection previews theme without setting pendingAdvance`() {
-        val viewModel = SettingsTutorialViewModel()
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_DARK))
+    fun `non-matching theme selection previews theme without advancing`() {
+        flowController = FakeTutorialFlowController(
+            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
+        )
+        val viewModel = SettingsTutorialViewModel(flowController)
 
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.LIGHT)),
         )
 
-        val state = viewModel.uiState.value
-        assertFalse(state.pendingAdvance)
-        assertEquals(ThemeMode.LIGHT, state.sampleState.themeMode)
+        assertTrue(flowController.nextIds.isEmpty())
+        assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.sampleState.themeMode)
     }
 
     @Test
-    fun `BackClicked sets pendingAdvance only when activeStep is TAP_BACK`() {
-        val viewModel = SettingsTutorialViewModel()
+    fun `BackClicked calls next only when activeStep is TAP_BACK`() {
+        val viewModel = SettingsTutorialViewModel(flowController)
         viewModel.onIntent(SettingsTutorialIntent.BackClicked)
-        assertFalse(viewModel.uiState.value.pendingAdvance)
+        assertTrue(flowController.nextIds.isEmpty())
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_DARK))
+        flowController.emitSnapshot(
+            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
+        )
         viewModel.onIntent(SettingsTutorialIntent.BackClicked)
-        assertFalse(viewModel.uiState.value.pendingAdvance)
+        assertTrue(flowController.nextIds.isEmpty())
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.TAP_BACK))
+        flowController.emitSnapshot(
+            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.TAP_BACK.ordinal),
+        )
         viewModel.onIntent(SettingsTutorialIntent.BackClicked)
-        assertTrue(viewModel.uiState.value.pendingAdvance)
+        assertEquals(listOf(SettingsTutorialSegment.id), flowController.nextIds)
+    }
+
+    @Test
+    fun `navigation intents forward directly to flowController`() {
+        val viewModel = SettingsTutorialViewModel(flowController)
+
+        viewModel.onIntent(SettingsTutorialIntent.NextClicked)
+        viewModel.onIntent(SettingsTutorialIntent.PreviousClicked)
+        viewModel.onIntent(SettingsTutorialIntent.SkipClicked)
+        viewModel.onIntent(SettingsTutorialIntent.ExitAnimationFinished)
+
+        assertEquals(listOf(SettingsTutorialSegment.id), flowController.nextIds)
+        assertEquals(listOf(SettingsTutorialSegment.id), flowController.previousIds)
+        assertEquals(listOf(SettingsTutorialSegment.id), flowController.skipIds)
+        assertEquals(listOf(SettingsTutorialSegment.id), flowController.exitFinishedIds)
     }
 
     @Test
     fun `non-theme intents and theme selection when activeStep is null are ignored`() {
-        val viewModel = SettingsTutorialViewModel()
+        val viewModel = SettingsTutorialViewModel(flowController)
 
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.DARK)),
         )
-        assertFalse(viewModel.uiState.value.pendingAdvance)
+        assertTrue(flowController.nextIds.isEmpty())
         assertEquals(ThemeMode.SYSTEM, viewModel.uiState.value.sampleState.themeMode)
 
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(SettingsTutorialStep.SELECT_DARK))
+        flowController.emitSnapshot(
+            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
+        )
         viewModel.onIntent(SettingsTutorialIntent.SettingsAction(SettingsIntent.ErrorMessageDismissed))
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.TutorialAutoLaunchConsumed),
         )
-        assertFalse(viewModel.uiState.value.pendingAdvance)
+        assertTrue(flowController.nextIds.isEmpty())
         assertEquals(ThemeMode.SYSTEM, viewModel.uiState.value.sampleState.themeMode)
     }
 }

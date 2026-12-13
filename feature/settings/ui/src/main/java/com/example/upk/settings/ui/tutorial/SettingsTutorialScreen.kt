@@ -2,15 +2,13 @@ package com.example.upk.settings.ui.tutorial
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.upk.core.domain.tutorial.TutorialSegmentId
 import com.example.upk.core.ui.R as CoreUiR
-import com.example.upk.core.ui.tutorial.TutorialSegmentController
 import com.example.upk.core.ui.tutorial.TutorialSegmentEntry
 import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
 import com.example.upk.core.ui.tutorial.model.TutorialProgress
@@ -18,44 +16,24 @@ import com.example.upk.core.ui.tutorial.model.TutorialTooltipContent
 import com.example.upk.settings.ui.SettingsContent
 
 object SettingsTutorialSegment : TutorialSegmentEntry {
+    override val id: TutorialSegmentId = TutorialSegmentId("settings_appearance")
     override val stepCount: Int = SettingsTutorialStep.entries.size
 
     @Composable
-    override fun Content(
-        controller: TutorialSegmentController,
-        modifier: Modifier,
-    ) {
-        SettingsTutorialScreen(
-            controller = controller,
-            modifier = modifier,
-        )
+    override fun Content(modifier: Modifier) {
+        SettingsTutorialScreen(modifier = modifier)
     }
 }
 
 @Composable
 fun SettingsTutorialScreen(
-    controller: TutorialSegmentController,
     modifier: Modifier = Modifier,
     viewModel: SettingsTutorialViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val currentStep = controller.activeStepIndex?.let { SettingsTutorialStep.entries.getOrNull(it) }
-    val currentController by rememberUpdatedState(controller)
-
-    LaunchedEffect(currentStep) {
-        viewModel.onIntent(SettingsTutorialIntent.StepChanged(currentStep))
-    }
-
-    LaunchedEffect(uiState.pendingAdvance) {
-        if (uiState.pendingAdvance) {
-            viewModel.onIntent(SettingsTutorialIntent.AdvanceConsumed)
-            currentController.next()
-        }
-    }
 
     SettingsTutorialContent(
         uiState = uiState,
-        controller = controller,
         onIntent = viewModel::onIntent,
         modifier = modifier,
     )
@@ -64,26 +42,29 @@ fun SettingsTutorialScreen(
 @Composable
 internal fun SettingsTutorialContent(
     uiState: SettingsTutorialUiState,
-    controller: TutorialSegmentController,
     onIntent: (SettingsTutorialIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val previousLabel = if (controller.canGoBack) {
+    val previousLabel = if (uiState.canGoBack) {
         stringResource(CoreUiR.string.tutorial_action_previous)
     } else {
         null
     }
 
     TutorialSegmentScaffold(
-        controller = controller,
-        steps = SettingsTutorialStep.entries,
+        currentStep = uiState.activeStep,
         tooltipContent = { step ->
             step.toTooltipContent(
-                isFinalStep = controller.isFinalStep,
-                progress = controller.progress,
+                isFinalStep = uiState.isFinalStep,
+                progress = uiState.progress,
                 previousLabel = previousLabel,
             )
         },
+        onNextClick = { onIntent(SettingsTutorialIntent.NextClicked) },
+        onDismissClick = { onIntent(SettingsTutorialIntent.SkipClicked) },
+        canGoBack = uiState.canGoBack,
+        onPreviousClick = { onIntent(SettingsTutorialIntent.PreviousClicked) },
+        onExitAnimationFinished = { onIntent(SettingsTutorialIntent.ExitAnimationFinished) },
         modifier = modifier,
     ) {
         SettingsContent(
