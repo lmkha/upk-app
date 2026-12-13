@@ -1,8 +1,11 @@
 package com.example.upk.settings.ui.tutorial
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.upk.core.domain.tutorial.TutorialFlowController
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
+import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.settings.ui.SettingsIntent
 import com.example.upk.settings.ui.SettingsUiState
@@ -10,7 +13,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class SettingsTutorialStep(
@@ -34,53 +39,82 @@ internal fun sampleStateForStep(step: SettingsTutorialStep): SettingsUiState = S
 
 data class SettingsTutorialUiState(
     val activeStep: SettingsTutorialStep? = null,
-    val lastActiveStep: SettingsTutorialStep = SettingsTutorialStep.SELECT_DARK,
     val sampleState: SettingsUiState = sampleStateForStep(SettingsTutorialStep.SELECT_DARK),
-    val pendingAdvance: Boolean = false,
+    val progress: TutorialProgress? = null,
+    val canGoBack: Boolean = false,
+    val isFinalStep: Boolean = false,
 )
 
 sealed interface SettingsTutorialIntent {
-    data class StepChanged(
-        val step: SettingsTutorialStep?,
-    ) : SettingsTutorialIntent
-
     data class SettingsAction(
         val intent: SettingsIntent,
     ) : SettingsTutorialIntent
 
     data object BackClicked : SettingsTutorialIntent
 
-    data object AdvanceConsumed : SettingsTutorialIntent
+    data object NextClicked : SettingsTutorialIntent
+
+    data object PreviousClicked : SettingsTutorialIntent
+
+    data object SkipClicked : SettingsTutorialIntent
+
+    data object ExitAnimationFinished : SettingsTutorialIntent
 }
 
 @HiltViewModel
-class SettingsTutorialViewModel @Inject constructor() : ViewModel() {
+class SettingsTutorialViewModel @Inject constructor(
+    private val flowController: TutorialFlowController,
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsTutorialUiState())
     val uiState: StateFlow<SettingsTutorialUiState> = _uiState.asStateFlow()
 
+    init {
+        observeSegment()
+    }
+
     fun onIntent(intent: SettingsTutorialIntent) {
         when (intent) {
-            is SettingsTutorialIntent.StepChanged -> handleStepChanged(intent.step)
             is SettingsTutorialIntent.SettingsAction -> handleSettingsAction(intent.intent)
             SettingsTutorialIntent.BackClicked -> handleBackClicked()
-            SettingsTutorialIntent.AdvanceConsumed -> {
-                _uiState.update { it.copy(pendingAdvance = false) }
+            SettingsTutorialIntent.NextClicked -> flowController.next(SettingsTutorialSegment.id)
+            SettingsTutorialIntent.PreviousClicked -> flowController.previous(SettingsTutorialSegment.id)
+            SettingsTutorialIntent.SkipClicked -> flowController.skip(SettingsTutorialSegment.id)
+            SettingsTutorialIntent.ExitAnimationFinished -> {
+                flowController.onExitAnimationFinished(SettingsTutorialSegment.id)
             }
         }
     }
 
-    private fun handleStepChanged(step: SettingsTutorialStep?) {
-        _uiState.update { state ->
-            when (step) {
-                state.activeStep -> state
-                null -> state.copy(activeStep = null)
-                else -> state.copy(
-                    activeStep = step,
-                    lastActiveStep = step,
-                    sampleState = sampleStateForStep(step),
-                )
-            }
+    private fun observeSegment() {
+        viewModelScope.launch {
+            flowController.observeSegment(SettingsTutorialSegment.id)
+                .distinctUntilChanged()
+                .collect { snapshot ->
+                    val nextStep = snapshot.activeStepIndex?.let {
+                        SettingsTutorialStep.entries.getOrNull(it)
+                    }
+                    val nextProgress = nextStep?.let {
+                        TutorialProgress(
+                            currentStep = snapshot.currentGlobalStep,
+                            totalSteps = snapshot.totalSteps,
+                        )
+                    }
+                    _uiState.update { state ->
+                        val nextSampleState = if (nextStep == null || nextStep == state.activeStep) {
+                            state.sampleState
+                        } else {
+                            sampleStateForStep(nextStep)
+                        }
+                        state.copy(
+                            activeStep = nextStep,
+                            sampleState = nextSampleState,
+                            progress = nextProgress,
+                            canGoBack = snapshot.canGoBack,
+                            isFinalStep = snapshot.isFinalStep,
+                        )
+                    }
+                }
         }
     }
 
@@ -94,29 +128,25 @@ class SettingsTutorialViewModel @Inject constructor() : ViewModel() {
     }
 
     private fun selectTheme(themeMode: ThemeMode) {
-        _uiState.update { state ->
-            val currentStep = state.activeStep ?: return@update state
-            val matchesCurrentStep = when (currentStep) {
-                SettingsTutorialStep.SELECT_DARK -> themeMode == ThemeMode.DARK
-                SettingsTutorialStep.SELECT_LIGHT -> themeMode == ThemeMode.LIGHT
-                SettingsTutorialStep.SELECT_SYSTEM -> themeMode == ThemeMode.SYSTEM
-                SettingsTutorialStep.TAP_BACK -> false
-            }
-            if (matchesCurrentStep) {
-                state.copy(pendingAdvance = true)
-            } else {
+        val currentStep = _uiState.value.activeStep ?: return
+        val matchesCurrentStep = when (currentStep) {
+            SettingsTutorialStep.SELECT_DARK -> themeMode == ThemeMode.DARK
+            SettingsTutorialStep.SELECT_LIGHT -> themeMode == ThemeMode.LIGHT
+            SettingsTutorialStep.SELECT_SYSTEM -> themeMode == ThemeMode.SYSTEM
+            SettingsTutorialStep.TAP_BACK -> false
+        }
+        if (matchesCurrentStep) {
+            flowController.next(SettingsTutorialSegment.id)
+        } else {
+            _uiState.update { state ->
                 state.copy(sampleState = state.sampleState.copy(themeMode = themeMode))
             }
         }
     }
 
     private fun handleBackClicked() {
-        _uiState.update { state ->
-            if (state.activeStep == SettingsTutorialStep.TAP_BACK) {
-                state.copy(pendingAdvance = true)
-            } else {
-                state
-            }
+        if (_uiState.value.activeStep == SettingsTutorialStep.TAP_BACK) {
+            flowController.next(SettingsTutorialSegment.id)
         }
     }
 }

@@ -13,10 +13,14 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
+import com.example.upk.core.domain.tutorial.TutorialSegmentId
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
 import com.example.upk.core.ui.tutorial.TutorialSegmentEntry
 import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
+import com.example.upk.tutorial.domain.models.AlwaysEnabledTutorialSegmentCondition
 import com.example.upk.tutorial.domain.models.TutorialFlow
+import com.example.upk.tutorial.domain.models.TutorialSegmentCondition
+import com.example.upk.tutorial.domain.models.TutorialSegmentDescriptor
 import com.example.upk.ui.navigation.Destination
 import kotlin.reflect.KClass
 
@@ -28,6 +32,7 @@ internal annotation class TutorialFlowDsl
 
 internal data class TutorialSegmentSpec(
     val index: Int,
+    val id: TutorialSegmentId,
     val route: Destination.Screen,
     val stepCount: Int,
     val isEnabled: TutorialSegmentCondition = AlwaysEnabledTutorialSegmentCondition,
@@ -64,6 +69,7 @@ internal class TutorialFlowGraphBuilder(
         registerSegmentSpec(
             route = route,
             stepCount = entry.stepCount,
+            id = entry.id,
             isEnabled = isEnabled,
             overlayConfig = overlayConfig,
         )
@@ -72,11 +78,13 @@ internal class TutorialFlowGraphBuilder(
     fun registerSegmentSpec(
         route: Destination.Screen,
         stepCount: Int,
+        id: TutorialSegmentId = TutorialSegmentId("segment_${segments.size}"),
         isEnabled: ((TutorialSessionSnapshot) -> Boolean)? = null,
         overlayConfig: TutorialOverlayConfig? = null,
     ) {
         addSegment(
             route = route,
+            id = id,
             stepCount = stepCount,
             isEnabled = isEnabled?.let(::TutorialSegmentCondition)
                 ?: AlwaysEnabledTutorialSegmentCondition,
@@ -86,6 +94,7 @@ internal class TutorialFlowGraphBuilder(
 
     internal fun addSegment(
         route: Destination.Screen,
+        id: TutorialSegmentId,
         stepCount: Int,
         isEnabled: TutorialSegmentCondition,
         overlayConfig: TutorialOverlayConfig = defaultOverlayConfig,
@@ -94,8 +103,12 @@ internal class TutorialFlowGraphBuilder(
         require(segments.none { it.route == route }) {
             "Duplicate tutorial segment route: $route"
         }
+        require(segments.none { it.id == id }) {
+            "Duplicate tutorial segment id: ${id.value}"
+        }
         segments += TutorialSegmentSpec(
             index = segments.size,
+            id = id,
             route = route,
             stepCount = stepCount,
             isEnabled = isEnabled,
@@ -112,6 +125,7 @@ internal class TutorialFlowGraphBuilder(
     ) {
         addSegment(
             route = route,
+            id = entry.id,
             stepCount = entry.stepCount,
             isEnabled = isEnabled?.let(::TutorialSegmentCondition)
                 ?: AlwaysEnabledTutorialSegmentCondition,
@@ -141,8 +155,13 @@ internal class TutorialFlowGraphBuilder(
             flow = flow,
             graphRoute = graphRoute,
             segmentRoutes = segments.map { it.route },
-            segmentStepCounts = segments.map { it.stepCount },
-            segmentConditions = segments.map { it.isEnabled },
+            segmentDescriptors = segments.map { segment ->
+                TutorialSegmentDescriptor(
+                    id = segment.id,
+                    stepCount = segment.stepCount,
+                    isEnabled = segment.isEnabled,
+                )
+            },
             segmentOverlayConfigs = segments.map { it.overlayConfig },
         )
         return TutorialFlowGraphDefinition(

@@ -1,14 +1,19 @@
 package com.example.upk.home.ui.tutorial.opensettings
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.upk.core.domain.tutorial.TutorialFlowController
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
+import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.home.ui.tutorial.HomeTutorialTarget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 enum class HomeOpenSettingsTutorialStep(
@@ -19,52 +24,82 @@ enum class HomeOpenSettingsTutorialStep(
 
 data class HomeOpenSettingsTutorialUiState(
     val activeStep: HomeOpenSettingsTutorialStep? = null,
-    val pendingAdvance: Boolean = false,
+    val progress: TutorialProgress? = null,
+    val canGoBack: Boolean = false,
+    val isFinalStep: Boolean = false,
 )
 
 sealed interface HomeOpenSettingsTutorialIntent {
-    data class StepChanged(
-        val step: HomeOpenSettingsTutorialStep?,
-    ) : HomeOpenSettingsTutorialIntent
-
     data object OpenSettingsClicked : HomeOpenSettingsTutorialIntent
 
-    data object AdvanceConsumed : HomeOpenSettingsTutorialIntent
+    data object NextClicked : HomeOpenSettingsTutorialIntent
+
+    data object PreviousClicked : HomeOpenSettingsTutorialIntent
+
+    data object SkipClicked : HomeOpenSettingsTutorialIntent
+
+    data object ExitAnimationFinished : HomeOpenSettingsTutorialIntent
 }
 
 @HiltViewModel
-class HomeOpenSettingsTutorialViewModel @Inject constructor() : ViewModel() {
+class HomeOpenSettingsTutorialViewModel @Inject constructor(
+    private val flowController: TutorialFlowController,
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeOpenSettingsTutorialUiState())
     val uiState: StateFlow<HomeOpenSettingsTutorialUiState> = _uiState.asStateFlow()
 
+    init {
+        observeSegment()
+    }
+
     fun onIntent(intent: HomeOpenSettingsTutorialIntent) {
         when (intent) {
-            is HomeOpenSettingsTutorialIntent.StepChanged -> handleStepChanged(intent.step)
             HomeOpenSettingsTutorialIntent.OpenSettingsClicked -> handleOpenSettingsClicked()
-            HomeOpenSettingsTutorialIntent.AdvanceConsumed -> {
-                _uiState.update { it.copy(pendingAdvance = false) }
+            HomeOpenSettingsTutorialIntent.NextClicked -> {
+                flowController.next(HomeOpenSettingsTutorialSegment.id)
+            }
+            HomeOpenSettingsTutorialIntent.PreviousClicked -> {
+                flowController.previous(HomeOpenSettingsTutorialSegment.id)
+            }
+            HomeOpenSettingsTutorialIntent.SkipClicked -> {
+                flowController.skip(HomeOpenSettingsTutorialSegment.id)
+            }
+            HomeOpenSettingsTutorialIntent.ExitAnimationFinished -> {
+                flowController.onExitAnimationFinished(HomeOpenSettingsTutorialSegment.id)
             }
         }
     }
 
-    private fun handleStepChanged(step: HomeOpenSettingsTutorialStep?) {
-        _uiState.update { state ->
-            if (step == state.activeStep) {
-                state
-            } else {
-                state.copy(activeStep = step)
-            }
+    private fun observeSegment() {
+        viewModelScope.launch {
+            flowController.observeSegment(HomeOpenSettingsTutorialSegment.id)
+                .distinctUntilChanged()
+                .collect { snapshot ->
+                    val nextStep = snapshot.activeStepIndex?.let {
+                        HomeOpenSettingsTutorialStep.entries.getOrNull(it)
+                    }
+                    val nextProgress = nextStep?.let {
+                        TutorialProgress(
+                            currentStep = snapshot.currentGlobalStep,
+                            totalSteps = snapshot.totalSteps,
+                        )
+                    }
+                    _uiState.update { state ->
+                        state.copy(
+                            activeStep = nextStep,
+                            progress = nextProgress,
+                            canGoBack = snapshot.canGoBack,
+                            isFinalStep = snapshot.isFinalStep,
+                        )
+                    }
+                }
         }
     }
 
     private fun handleOpenSettingsClicked() {
-        _uiState.update { state ->
-            if (state.activeStep == HomeOpenSettingsTutorialStep.OPEN_SETTINGS) {
-                state.copy(pendingAdvance = true)
-            } else {
-                state
-            }
+        if (_uiState.value.activeStep == HomeOpenSettingsTutorialStep.OPEN_SETTINGS) {
+            flowController.next(HomeOpenSettingsTutorialSegment.id)
         }
     }
 }
