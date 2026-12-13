@@ -2,93 +2,89 @@ package com.example.upk.settings.ui.tutorial
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.upk.core.ui.R as CoreUiR
+import com.example.upk.core.ui.tutorial.TutorialSegmentController
+import com.example.upk.core.ui.tutorial.TutorialSegmentEntry
 import com.example.upk.core.ui.tutorial.TutorialSegmentScaffold
 import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.core.ui.tutorial.model.TutorialTooltipContent
 import com.example.upk.settings.ui.SettingsContent
 
+object SettingsTutorialSegment : TutorialSegmentEntry {
+    override val stepCount: Int = SettingsTutorialStep.entries.size
+
+    @Composable
+    override fun Content(
+        controller: TutorialSegmentController,
+        modifier: Modifier,
+    ) {
+        SettingsTutorialScreen(
+            controller = controller,
+            modifier = modifier,
+        )
+    }
+}
+
 @Composable
 fun SettingsTutorialScreen(
-    onSegmentCompleted: () -> Unit,
-    onSkipped: () -> Unit,
+    controller: TutorialSegmentController,
     modifier: Modifier = Modifier,
-    progress: TutorialProgress? = null,
-    isFinalSegment: Boolean = false,
-    canGoBackToPreviousSegment: Boolean = false,
-    startAtLastStep: Boolean = false,
-    onPreviousSegment: () -> Unit = {},
-    onStepChanged: (Int) -> Unit = {},
-    viewModel: SettingsTutorialViewModel = hiltViewModel<
-        SettingsTutorialViewModel,
-        SettingsTutorialViewModel.Factory,
-        >(
-        creationCallback = { factory ->
-            factory.create(
-                startAtLastStep = startAtLastStep,
-                canGoBackToPreviousSegment = canGoBackToPreviousSegment,
-            )
-        },
-    ),
+    viewModel: SettingsTutorialViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentStep = controller.activeStepIndex?.let { SettingsTutorialStep.entries.getOrNull(it) }
+    val currentController by rememberUpdatedState(controller)
+
+    LaunchedEffect(currentStep) {
+        viewModel.onIntent(SettingsTutorialIntent.StepChanged(currentStep))
+    }
+
+    LaunchedEffect(uiState.pendingAdvance) {
+        if (uiState.pendingAdvance) {
+            viewModel.onIntent(SettingsTutorialIntent.AdvanceConsumed)
+            currentController.next()
+        }
+    }
 
     SettingsTutorialContent(
         uiState = uiState,
+        controller = controller,
         onIntent = viewModel::onIntent,
         modifier = modifier,
-        progress = progress,
-        isFinalSegment = isFinalSegment,
-        onSegmentCompleted = onSegmentCompleted,
-        onSkipped = onSkipped,
-        onPreviousSegment = onPreviousSegment,
-        onStepChanged = onStepChanged,
     )
 }
 
 @Composable
 internal fun SettingsTutorialContent(
     uiState: SettingsTutorialUiState,
+    controller: TutorialSegmentController,
     onIntent: (SettingsTutorialIntent) -> Unit,
     modifier: Modifier = Modifier,
-    progress: TutorialProgress? = null,
-    isFinalSegment: Boolean = false,
-    onSegmentCompleted: () -> Unit = {},
-    onSkipped: () -> Unit = {},
-    onPreviousSegment: () -> Unit = {},
-    onStepChanged: (Int) -> Unit = {},
 ) {
-    val previousLabel = if (uiState.canGoBack) {
+    val previousLabel = if (controller.canGoBack) {
         stringResource(CoreUiR.string.tutorial_action_previous)
     } else {
         null
     }
 
     TutorialSegmentScaffold(
-        currentStep = uiState.currentStep,
+        controller = controller,
+        steps = SettingsTutorialStep.entries,
         tooltipContent = { step ->
             step.toTooltipContent(
-                isFinalSegment = isFinalSegment,
-                progress = progress,
+                isFinalStep = controller.isFinalStep,
+                progress = controller.progress,
                 previousLabel = previousLabel,
             )
         },
-        onNextClick = { onIntent(SettingsTutorialIntent.NextClicked) },
-        onDismissClick = { onIntent(SettingsTutorialIntent.SkipClicked) },
         modifier = modifier,
-        canGoBack = uiState.canGoBack,
-        onPreviousClick = { onIntent(SettingsTutorialIntent.PreviousClicked) },
-        exit = uiState.exit,
-        currentStepIndex = uiState.currentStepIndex,
-        onSegmentCompleted = onSegmentCompleted,
-        onSkipped = onSkipped,
-        onPreviousSegment = onPreviousSegment,
-        onStepChanged = onStepChanged,
     ) {
         SettingsContent(
             uiState = uiState.sampleState,
@@ -100,7 +96,7 @@ internal fun SettingsTutorialContent(
 }
 
 private fun SettingsTutorialStep.toTooltipContent(
-    isFinalSegment: Boolean,
+    isFinalStep: Boolean,
     progress: TutorialProgress?,
     previousLabel: String?,
 ): TutorialTooltipContent = when (this) {
@@ -127,6 +123,6 @@ private fun SettingsTutorialStep.toTooltipContent(
         description = "Tap Back in the top-left corner to go back to the Home screen.",
         previousLabel = previousLabel,
         progress = progress,
-        isFinalStep = isFinalSegment,
+        isFinalStep = isFinalStep,
     )
 }

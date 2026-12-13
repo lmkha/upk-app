@@ -48,6 +48,7 @@ class TutorialSegmentHostTest {
         coordinator: TutorialFlowCoordinatorViewModel,
         segmentIndex: Int,
         segmentRoutes: List<String> = listOf("segment_0", "segment_1"),
+        overlayConfig: TutorialOverlayConfig = TutorialOverlayConfig.Default,
         onNavigateToSegment: (String) -> Unit = {},
         onExitFlow: () -> Unit = {},
     ) {
@@ -57,26 +58,28 @@ class TutorialSegmentHostTest {
                     coordinator = coordinator,
                     segmentIndex = segmentIndex,
                     segmentRoutes = segmentRoutes,
+                    overlayConfig = overlayConfig,
                     onNavigateToSegment = onNavigateToSegment,
                     onExitFlow = onExitFlow,
-                ) { bindings ->
+                ) { controller ->
                     Column {
+                        Text("step:${controller.activeStepIndex}")
                         Text(
-                            "progress:${bindings.progress.currentStep}/${bindings.progress.totalSteps}",
+                            "progress:${controller.progress?.currentStep}/${controller.progress?.totalSteps}",
                         )
-                        Text("final:${bindings.isFinalSegment}")
-                        Text("canBack:${bindings.canGoBackToPreviousSegment}")
-                        Button(onClick = bindings.onSegmentCompleted) {
-                            Text("Complete")
+                        Text("final:${controller.isFinalStep}")
+                        Text("canBack:${controller.canGoBack}")
+                        Button(onClick = controller::next) {
+                            Text("Next")
                         }
-                        Button(onClick = bindings.onPreviousSegment) {
+                        Button(onClick = controller::previous) {
                             Text("Previous")
                         }
-                        Button(onClick = bindings.onSkipped) {
+                        Button(onClick = controller::skip) {
                             Text("Skip")
                         }
-                        Button(onClick = { bindings.onStepChanged(2) }) {
-                            Text("JumpStep")
+                        Button(onClick = controller::onExitAnimationFinished) {
+                            Text("FinishExit")
                         }
                     }
                 }
@@ -84,11 +87,34 @@ class TutorialSegmentHostTest {
         }
     }
 
-    // ---------- Segment navigation & bindings ----------
+    // ---------- Intra-segment & cross-segment navigation ----------
 
     @Test
-    fun completingNonFinalSegmentInvokesOnNavigateToSegmentWithNextRoute() {
-        val coordinator = createCoordinator()
+    fun nextWithinSegmentAdvancesStepIndexAndProgressWithoutNavigating() {
+        val coordinator = createCoordinator(segmentStepCounts = listOf(4, 1))
+        val navigatedRoutes = mutableListOf<String>()
+
+        setHostContent(
+            coordinator = coordinator,
+            segmentIndex = 0,
+            onNavigateToSegment = { navigatedRoutes.add(it) },
+        )
+
+        composeRule.onNodeWithText("step:0").assertIsDisplayed()
+        composeRule.onNodeWithText("progress:1/5").assertIsDisplayed()
+        composeRule.onNodeWithText("canBack:false").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Next").performClick()
+
+        composeRule.onNodeWithText("step:1").assertIsDisplayed()
+        composeRule.onNodeWithText("progress:2/5").assertIsDisplayed()
+        composeRule.onNodeWithText("canBack:true").assertIsDisplayed()
+        assertTrue(navigatedRoutes.isEmpty())
+    }
+
+    @Test
+    fun nextOnLastLocalStepWaitsForFinishExitBeforeNavigatingToNextSegment() {
+        val coordinator = createCoordinator(segmentStepCounts = listOf(1, 1))
         val navigatedRoutes = mutableListOf<String>()
         var exitCallCount = 0
 
@@ -100,9 +126,14 @@ class TutorialSegmentHostTest {
         )
 
         composeRule.onNodeWithText("final:false").assertIsDisplayed()
-        composeRule.onNodeWithText("canBack:false").assertIsDisplayed()
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Complete").performClick()
+        composeRule.onNodeWithText("step:null").assertIsDisplayed()
+        assertTrue(navigatedRoutes.isEmpty())
+        assertEquals(0, exitCallCount)
+
+        composeRule.onNodeWithText("FinishExit").performClick()
         composeRule.waitForIdle()
 
         assertEquals(listOf("segment_1"), navigatedRoutes)
@@ -110,9 +141,13 @@ class TutorialSegmentHostTest {
     }
 
     @Test
-    fun requestingPreviousSegmentOnSecondSegmentInvokesOnNavigateToSegmentWithPreviousRoute() {
-        val coordinator = createCoordinator()
-        coordinator.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+    fun previousOnStepZeroWaitsForFinishExitBeforeNavigatingToPreviousSegmentLastStep() {
+        val coordinator = createCoordinator(segmentStepCounts = listOf(4, 1))
+        repeat(4) {
+            coordinator.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        }
+        coordinator.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
+
         val navigatedRoutes = mutableListOf<String>()
         var exitCallCount = 0
 
@@ -128,39 +163,33 @@ class TutorialSegmentHostTest {
 
         composeRule.onNodeWithText("Previous").performClick()
         composeRule.waitForIdle()
+        assertTrue(navigatedRoutes.isEmpty())
+
+        composeRule.onNodeWithText("FinishExit").performClick()
+        composeRule.waitForIdle()
 
         assertEquals(listOf("segment_0"), navigatedRoutes)
         assertEquals(0, exitCallCount)
-        assertTrue(coordinator.uiState.value.enterAtLastStep)
-    }
-
-    @Test
-    fun stepChangedUpdatesProgressBinding() {
-        val coordinator = createCoordinator()
-
-        setHostContent(
-            coordinator = coordinator,
-            segmentIndex = 0,
+        assertEquals(
+            TutorialCursor(segmentIndex = 0, stepIndex = 3),
+            coordinator.uiState.value.activeCursor,
         )
-
-        composeRule.onNodeWithText("progress:1/5").assertIsDisplayed()
-
-        composeRule.onNodeWithText("JumpStep").performClick()
-
-        composeRule.onNodeWithText("progress:3/5").assertIsDisplayed()
     }
 
     // ---------- Flow persistence & exit ----------
 
     @Test
-    fun completingFinalSegmentPersistsAndInvokesOnExitFlow() {
+    fun completingFinalSegmentPersistsAndExitsOnlyAfterFinishExit() {
         val tutorialRepository = FakeTutorialRepository()
         val analyticsTracker = FakeAnalyticsTracker()
         val coordinator = createCoordinator(
+            segmentStepCounts = listOf(1, 1),
             tutorialRepository = tutorialRepository,
             analyticsTracker = analyticsTracker,
         )
-        coordinator.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+        coordinator.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        coordinator.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
+
         val navigatedRoutes = mutableListOf<String>()
         var exitCallCount = 0
 
@@ -171,7 +200,12 @@ class TutorialSegmentHostTest {
             onExitFlow = { exitCallCount++ },
         )
 
-        composeRule.onNodeWithText("Complete").performClick()
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, exitCallCount)
+        assertEquals(0, tutorialRepository.markCompletedCallCount)
+
+        composeRule.onNodeWithText("FinishExit").performClick()
         composeRule.waitForIdle()
 
         assertEquals(1, exitCallCount)
@@ -186,7 +220,7 @@ class TutorialSegmentHostTest {
     }
 
     @Test
-    fun skippingFlowPersistsAndInvokesOnExitFlow() {
+    fun skippingFlowPersistsAndExitsAfterFinishExit() {
         val tutorialRepository = FakeTutorialRepository()
         val analyticsTracker = FakeAnalyticsTracker()
         val coordinator = createCoordinator(
@@ -205,6 +239,11 @@ class TutorialSegmentHostTest {
 
         composeRule.onNodeWithText("Skip").performClick()
         composeRule.waitForIdle()
+        assertEquals(0, exitCallCount)
+        assertEquals(0, tutorialRepository.markCompletedCallCount)
+
+        composeRule.onNodeWithText("FinishExit").performClick()
+        composeRule.waitForIdle()
 
         assertEquals(1, exitCallCount)
         assertTrue(navigatedRoutes.isEmpty())
@@ -222,7 +261,7 @@ class TutorialSegmentHostTest {
     // ---------- Shared session state & conditional segments ----------
 
     @Test
-    fun updatingSessionThroughBindingsExposesValueInSessionSnapshot() {
+    fun updatingSessionThroughControllerExposesValueInSessionSnapshot() {
         val sampleKey = TutorialSessionKey(name = "preview_theme", defaultValue = "system")
         val coordinator = createCoordinator()
 
@@ -234,10 +273,10 @@ class TutorialSegmentHostTest {
                     segmentRoutes = listOf("segment_0", "segment_1"),
                     onNavigateToSegment = {},
                     onExitFlow = {},
-                ) { bindings ->
+                ) { controller ->
                     Column {
-                        Text("session:${bindings.session[sampleKey]}")
-                        Button(onClick = { bindings.onUpdateSession[sampleKey] = "dark" }) {
+                        Text("session:${controller.session[sampleKey]}")
+                        Button(onClick = { controller.updateSession(sampleKey, "dark") }) {
                             Text("SaveSession")
                         }
                     }
@@ -253,10 +292,10 @@ class TutorialSegmentHostTest {
     }
 
     @Test
-    fun skippingDisabledMiddleSegmentNavigatesForwardAndBackwardAcrossThreeSegments() {
+    fun skippingDisabledMiddleSegmentNavigatesForwardAcrossThreeSegments() {
         val coordinator = createCoordinator(
             segments = listOf(
-                TutorialSegmentDescriptor(stepCount = 2),
+                TutorialSegmentDescriptor(stepCount = 1),
                 TutorialSegmentDescriptor(stepCount = 3, isEnabled = { false }),
                 TutorialSegmentDescriptor(stepCount = 1),
             ),
@@ -270,8 +309,9 @@ class TutorialSegmentHostTest {
             onNavigateToSegment = { navigatedRoutes.add(it) },
         )
 
-        composeRule.onNodeWithText("progress:1/3").assertIsDisplayed()
-        composeRule.onNodeWithText("Complete").performClick()
+        composeRule.onNodeWithText("progress:1/2").assertIsDisplayed()
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("FinishExit").performClick()
         composeRule.waitForIdle()
 
         assertEquals(listOf("seg_2"), navigatedRoutes)
@@ -279,7 +319,7 @@ class TutorialSegmentHostTest {
 
     @Test
     fun providesInitialAndHandoffOverlayConfigThroughCompositionLocal() {
-        val coordinator = createCoordinator()
+        val coordinator = createCoordinator(segmentStepCounts = listOf(1, 1))
         val providedConfig = TutorialOverlayConfig(
             motion = TutorialMotionSpec(
                 settleDelayMs = 80L,
@@ -297,10 +337,13 @@ class TutorialSegmentHostTest {
                     overlayConfig = providedConfig,
                     onNavigateToSegment = {},
                     onExitFlow = {},
-                ) { bindings ->
+                ) { controller ->
                     latestConfig = LocalTutorialOverlayConfig.current
-                    Button(onClick = bindings.onSegmentCompleted) {
-                        Text("Complete")
+                    Button(onClick = controller::next) {
+                        Text("Next")
+                    }
+                    Button(onClick = controller::onExitAnimationFinished) {
+                        Text("FinishExit")
                     }
                 }
             }
@@ -310,7 +353,8 @@ class TutorialSegmentHostTest {
             assertEquals(80L, latestConfig?.motion?.settleDelayMs)
         }
 
-        composeRule.onNodeWithText("Complete").performClick()
+        composeRule.onNodeWithText("Next").performClick()
+        composeRule.onNodeWithText("FinishExit").performClick()
         composeRule.waitForIdle()
 
         composeRule.runOnIdle {

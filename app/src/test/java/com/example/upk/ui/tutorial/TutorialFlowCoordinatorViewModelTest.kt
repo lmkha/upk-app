@@ -49,22 +49,20 @@ class TutorialFlowCoordinatorViewModelTest {
     // ---------- Initialization & validation ----------
 
     @Test
-    fun `initial state sets first segment, step 1 of totalSteps, and cannot go back`() {
+    fun `initial state sets Active cursor at first enabled segment step 0`() {
         val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
 
         val state = viewModel.uiState.value
 
-        assertEquals(0, state.activeSegmentIndex)
-        assertEquals(0, state.localStepIndex)
+        assertEquals(TutorialFlowPhase.Active(TutorialCursor(segmentIndex = 0, stepIndex = 0)), state.phase)
+        assertEquals(0, state.activeStepIndexFor(0))
+        assertNull(state.activeStepIndexFor(1))
         assertEquals(5, state.totalSteps)
         assertEquals(1, state.currentGlobalStep)
         assertEquals(TutorialProgress(currentStep = 1, totalSteps = 5), state.progress)
         assertFalse(state.canGoBack)
-        assertFalse(state.isFinalSegment)
-        assertFalse(state.enterAtLastStep)
+        assertFalse(state.isFinalStep)
         assertFalse(state.isSegmentTransition)
-        assertFalse(state.isPersisting)
-        assertFalse(state.isFlowExited)
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -77,133 +75,175 @@ class TutorialFlowCoordinatorViewModelTest {
         createViewModel(segmentStepCounts = listOf(4, 0))
     }
 
-    // ---------- Step & segment progression ----------
+    // ---------- Intra-segment & cross-segment progression ----------
 
     @Test
-    fun `StepChanged updates global progress and enables canGoBack after step 1`() {
+    fun `NextRequested within segment advances cursor stepIndex and enables canGoBack`() {
         val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
 
-        viewModel.onIntent(TutorialFlowIntent.StepChanged(segmentIndex = 0, localStepIndex = 2))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
 
         val state = viewModel.uiState.value
-        assertEquals(2, state.localStepIndex)
+        assertEquals(TutorialFlowPhase.Active(TutorialCursor(segmentIndex = 0, stepIndex = 2)), state.phase)
+        assertEquals(2, state.activeStepIndexFor(0))
         assertEquals(3, state.currentGlobalStep)
         assertEquals(TutorialProgress(currentStep = 3, totalSteps = 5), state.progress)
         assertTrue(state.canGoBack)
-        assertFalse(state.enterAtLastStep)
+        assertFalse(state.isFinalStep)
         assertFalse(state.isSegmentTransition)
     }
 
     @Test
-    fun `StepChanged for inactive segment is ignored`() {
+    fun `NextRequested and PreviousRequested for inactive segment are ignored`() {
         val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
 
-        viewModel.onIntent(TutorialFlowIntent.StepChanged(segmentIndex = 1, localStepIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 1))
+        viewModel.onIntent(TutorialFlowIntent.PreviousRequested(segmentIndex = 1))
 
         val state = viewModel.uiState.value
-        assertEquals(0, state.activeSegmentIndex)
-        assertEquals(0, state.localStepIndex)
+        assertEquals(TutorialFlowPhase.Active(TutorialCursor(segmentIndex = 0, stepIndex = 0)), state.phase)
         assertEquals(1, state.currentGlobalStep)
     }
 
     @Test
-    fun `non-final SegmentCompleted advances to next segment without persisting completion`() {
+    fun `NextRequested on final local step of non-final segment enters Exiting until ExitAnimationFinished`() {
         val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
+        repeat(3) {
+            viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        }
+        assertFalse(viewModel.uiState.value.isFinalStep)
 
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
 
-        val state = viewModel.uiState.value
-        assertEquals(1, state.activeSegmentIndex)
-        assertEquals(0, state.localStepIndex)
-        assertEquals(5, state.currentGlobalStep)
-        assertEquals(TutorialProgress(currentStep = 5, totalSteps = 5), state.progress)
-        assertTrue(state.isFinalSegment)
-        assertTrue(state.canGoBack)
-        assertFalse(state.enterAtLastStep)
-        assertTrue(state.isSegmentTransition)
-        assertFalse(state.isFlowExited)
-        assertEquals(0, tutorialRepository.markCompletedCallCount)
-        assertEquals(0, analyticsTracker.logEventCallCount)
-    }
+        val exitingState = viewModel.uiState.value
+        assertEquals(
+            TutorialFlowPhase.Exiting(
+                fromSegmentIndex = 0,
+                fromStepIndex = 3,
+                pending = TutorialPendingTransition.MoveTo(
+                    target = TutorialCursor(segmentIndex = 1, stepIndex = 0),
+                ),
+            ),
+            exitingState.phase,
+        )
+        assertNull(exitingState.activeStepIndexFor(0))
+        assertFalse(exitingState.isSegmentTransition)
 
-    @Test
-    fun `SegmentCompleted for inactive segment is ignored`() {
-        val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
 
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 1))
-
-        val state = viewModel.uiState.value
-        assertEquals(0, state.activeSegmentIndex)
-        assertFalse(state.isSegmentTransition)
-        assertFalse(state.isFlowExited)
+        val nextState = viewModel.uiState.value
+        assertEquals(TutorialFlowPhase.Active(TutorialCursor(segmentIndex = 1, stepIndex = 0)), nextState.phase)
+        assertEquals(0, nextState.activeStepIndexFor(1))
+        assertEquals(5, nextState.currentGlobalStep)
+        assertEquals(TutorialProgress(currentStep = 5, totalSteps = 5), nextState.progress)
+        assertTrue(nextState.isFinalStep)
+        assertTrue(nextState.canGoBack)
+        assertTrue(nextState.isSegmentTransition)
         assertEquals(0, tutorialRepository.markCompletedCallCount)
     }
 
     // ---------- Backward navigation ----------
 
     @Test
-    fun `PreviousSegmentRequested returns to previous segment last step with enterAtLastStep true`() {
-        val viewModel = createViewModel(segmentStepCounts = listOf(4, 2))
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+    fun `PreviousRequested within segment decrements stepIndex`() {
+        val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
 
-        viewModel.onIntent(TutorialFlowIntent.PreviousSegmentRequested(segmentIndex = 1))
+        viewModel.onIntent(TutorialFlowIntent.PreviousRequested(segmentIndex = 0))
 
         val state = viewModel.uiState.value
-        assertEquals(0, state.activeSegmentIndex)
-        assertEquals(3, state.localStepIndex)
+        assertEquals(TutorialFlowPhase.Active(TutorialCursor(segmentIndex = 0, stepIndex = 1)), state.phase)
+        assertEquals(2, state.currentGlobalStep)
+        assertTrue(state.canGoBack)
+    }
+
+    @Test
+    fun `PreviousRequested on step 0 returns to previous segment last step after ExitAnimationFinished`() {
+        val viewModel = createViewModel(segmentStepCounts = listOf(4, 2))
+        repeat(4) {
+            viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        }
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
+
+        viewModel.onIntent(TutorialFlowIntent.PreviousRequested(segmentIndex = 1))
+
+        val exitingState = viewModel.uiState.value
+        assertEquals(
+            TutorialFlowPhase.Exiting(
+                fromSegmentIndex = 1,
+                fromStepIndex = 0,
+                pending = TutorialPendingTransition.MoveTo(
+                    target = TutorialCursor(segmentIndex = 0, stepIndex = 3),
+                ),
+            ),
+            exitingState.phase,
+        )
+
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 1))
+
+        val state = viewModel.uiState.value
+        assertEquals(TutorialFlowPhase.Active(TutorialCursor(segmentIndex = 0, stepIndex = 3)), state.phase)
         assertEquals(4, state.currentGlobalStep)
         assertEquals(TutorialProgress(currentStep = 4, totalSteps = 6), state.progress)
-        assertTrue(state.enterAtLastStep)
         assertTrue(state.isSegmentTransition)
-        assertFalse(state.isFinalSegment)
+        assertFalse(state.isFinalStep)
     }
 
     @Test
-    fun `PreviousSegmentRequested on first segment is ignored`() {
+    fun `PreviousRequested on first enabled segment step 0 is ignored`() {
         val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
 
-        viewModel.onIntent(TutorialFlowIntent.PreviousSegmentRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.PreviousRequested(segmentIndex = 0))
 
-        val state = viewModel.uiState.value
-        assertEquals(0, state.activeSegmentIndex)
-        assertEquals(0, state.localStepIndex)
-        assertFalse(state.enterAtLastStep)
-        assertFalse(state.isSegmentTransition)
+        assertEquals(
+            TutorialFlowPhase.Active(TutorialCursor(segmentIndex = 0, stepIndex = 0)),
+            viewModel.uiState.value.phase,
+        )
     }
 
     @Test
-    fun `PreviousSegmentRequested for inactive segment is ignored`() {
-        val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+    fun `ExitAnimationFinished for mismatched segment is ignored`() {
+        val viewModel = createViewModel(segmentStepCounts = listOf(1, 1))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
 
-        viewModel.onIntent(TutorialFlowIntent.PreviousSegmentRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 1))
 
-        val state = viewModel.uiState.value
-        assertEquals(1, state.activeSegmentIndex)
-        assertFalse(state.enterAtLastStep)
+        assertTrue(viewModel.uiState.value.phase is TutorialFlowPhase.Exiting)
     }
 
-    // ---------- Completion persistence & race fix ----------
+    // ---------- Completion & skip persistence ----------
 
     @Test
-    fun `completing final segment awaits persistence before exiting and logs TutorialCompleted`() = runTest {
+    fun `completing final segment awaits persistence after ExitAnimationFinished and logs TutorialCompleted`() = runTest {
         val gate = CompletableDeferred<Unit>()
         tutorialRepository.markCompletedGate = gate
-        val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+        val viewModel = createViewModel(segmentStepCounts = listOf(1, 1))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
+        assertTrue(viewModel.uiState.value.isFinalStep)
 
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 1))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 1))
+        assertEquals(
+            TutorialFlowPhase.Exiting(
+                fromSegmentIndex = 1,
+                fromStepIndex = 0,
+                pending = TutorialPendingTransition.CompleteFlow,
+            ),
+            viewModel.uiState.value.phase,
+        )
+        assertEquals(0, tutorialRepository.markCompletedCallCount)
 
-        assertTrue(viewModel.uiState.value.isPersisting)
-        assertFalse(viewModel.uiState.value.isFlowExited)
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 1))
+
+        assertEquals(TutorialFlowPhase.Persisting, viewModel.uiState.value.phase)
         assertEquals(1, tutorialRepository.markCompletedCallCount)
         assertEquals(0, analyticsTracker.logEventCallCount)
 
         gate.complete(Unit)
 
-        val finalState = viewModel.uiState.value
-        assertFalse(finalState.isPersisting)
-        assertTrue(finalState.isFlowExited)
+        assertEquals(TutorialFlowPhase.Exited, viewModel.uiState.value.phase)
         assertEquals(testFlow.key, tutorialRepository.lastMarkedFlowKey)
         assertEquals(testFlow.version, tutorialRepository.lastMarkedVersion)
         assertEquals(1, analyticsTracker.logEventCallCount)
@@ -214,20 +254,23 @@ class TutorialFlowCoordinatorViewModelTest {
     }
 
     @Test
-    fun `duplicate completion or skip while persisting is ignored`() = runTest {
+    fun `duplicate intents while Exiting or Persisting are ignored`() = runTest {
         val gate = CompletableDeferred<Unit>()
         tutorialRepository.markCompletedGate = gate
         val viewModel = createViewModel(segmentStepCounts = listOf(1))
 
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
-        viewModel.onIntent(TutorialFlowIntent.FlowSkipped)
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.SkipRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
 
+        assertEquals(TutorialFlowPhase.Persisting, viewModel.uiState.value.phase)
         assertEquals(1, tutorialRepository.markCompletedCallCount)
 
         gate.complete(Unit)
 
-        assertTrue(viewModel.uiState.value.isFlowExited)
+        assertEquals(TutorialFlowPhase.Exited, viewModel.uiState.value.phase)
         assertEquals(1, analyticsTracker.logEventCallCount)
     }
 
@@ -236,38 +279,44 @@ class TutorialFlowCoordinatorViewModelTest {
         tutorialRepository.markCompletedError = RuntimeException("Disk full")
         val viewModel = createViewModel(segmentStepCounts = listOf(1))
 
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
 
-        val state = viewModel.uiState.value
-        assertFalse(state.isPersisting)
-        assertTrue(state.isFlowExited)
+        assertEquals(TutorialFlowPhase.Exited, viewModel.uiState.value.phase)
         assertEquals(
             AppAnalyticsEvent.TutorialCompleted(flowKey = testFlow.key),
             analyticsTracker.lastLoggedEvent,
         )
     }
 
-    // ---------- Skip persistence & analytics ----------
-
     @Test
-    fun `skipping flow awaits persistence before exiting and logs TutorialSkipped with global step`() = runTest {
+    fun `skipping flow captures global step during Exiting, awaits persistence, and logs TutorialSkipped`() = runTest {
         val gate = CompletableDeferred<Unit>()
         tutorialRepository.markCompletedGate = gate
         val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
-        viewModel.onIntent(TutorialFlowIntent.StepChanged(segmentIndex = 0, localStepIndex = 2))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
 
-        viewModel.onIntent(TutorialFlowIntent.FlowSkipped)
+        viewModel.onIntent(TutorialFlowIntent.SkipRequested(segmentIndex = 0))
+        assertEquals(
+            TutorialFlowPhase.Exiting(
+                fromSegmentIndex = 0,
+                fromStepIndex = 2,
+                pending = TutorialPendingTransition.SkipFlow(globalStepAtSkip = 3),
+            ),
+            viewModel.uiState.value.phase,
+        )
+        assertEquals(0, tutorialRepository.markCompletedCallCount)
 
-        assertTrue(viewModel.uiState.value.isPersisting)
-        assertFalse(viewModel.uiState.value.isFlowExited)
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
+
+        assertEquals(TutorialFlowPhase.Persisting, viewModel.uiState.value.phase)
         assertEquals(1, tutorialRepository.markCompletedCallCount)
         assertNull(analyticsTracker.lastLoggedEvent)
 
         gate.complete(Unit)
 
-        val finalState = viewModel.uiState.value
-        assertFalse(finalState.isPersisting)
-        assertTrue(finalState.isFlowExited)
+        assertEquals(TutorialFlowPhase.Exited, viewModel.uiState.value.phase)
         assertEquals(1, analyticsTracker.logEventCallCount)
         assertEquals(
             AppAnalyticsEvent.TutorialSkipped(
@@ -283,11 +332,10 @@ class TutorialFlowCoordinatorViewModelTest {
         tutorialRepository.markCompletedError = RuntimeException("Disk full")
         val viewModel = createViewModel(segmentStepCounts = listOf(4, 1))
 
-        viewModel.onIntent(TutorialFlowIntent.FlowSkipped)
+        viewModel.onIntent(TutorialFlowIntent.SkipRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
 
-        val state = viewModel.uiState.value
-        assertFalse(state.isPersisting)
-        assertTrue(state.isFlowExited)
+        assertEquals(TutorialFlowPhase.Exited, viewModel.uiState.value.phase)
         assertEquals(
             AppAnalyticsEvent.TutorialSkipped(
                 flowKey = testFlow.key,
@@ -314,13 +362,17 @@ class TutorialFlowCoordinatorViewModelTest {
     }
 
     @Test
-    fun `session updates are ignored while persisting or after exit`() = runTest {
+    fun `session updates are ignored while Exiting, Persisting, or Exited`() = runTest {
         val sampleKey = TutorialSessionKey<String>(name = "selected_theme")
         val gate = CompletableDeferred<Unit>()
         tutorialRepository.markCompletedGate = gate
         val viewModel = createViewModel(segmentStepCounts = listOf(1))
-        viewModel.onIntent(TutorialFlowIntent.FlowSkipped)
 
+        viewModel.onIntent(TutorialFlowIntent.SkipRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.UpdateSessionValue(key = sampleKey, value = "dark"))
+        assertNull(viewModel.uiState.value.session[sampleKey])
+
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
         viewModel.onIntent(TutorialFlowIntent.UpdateSessionValue(key = sampleKey, value = "dark"))
         assertNull(viewModel.uiState.value.session[sampleKey])
 
@@ -351,22 +403,26 @@ class TutorialFlowCoordinatorViewModelTest {
             ),
         )
 
-        assertEquals(0, viewModel.uiState.value.activeSegmentIndex)
+        assertEquals(TutorialCursor(segmentIndex = 0, stepIndex = 0), viewModel.uiState.value.activeCursor)
         assertEquals(5, viewModel.uiState.value.totalSteps)
         assertEquals(TutorialProgress(currentStep = 1, totalSteps = 5), viewModel.uiState.value.progress)
 
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
-        val afterForward = viewModel.uiState.value
-        assertEquals(2, afterForward.activeSegmentIndex)
-        assertEquals(4, afterForward.currentGlobalStep)
-        assertTrue(afterForward.isFinalSegment)
+        repeat(3) {
+            viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        }
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
 
-        viewModel.onIntent(TutorialFlowIntent.PreviousSegmentRequested(segmentIndex = 2))
+        val afterForward = viewModel.uiState.value
+        assertEquals(TutorialCursor(segmentIndex = 2, stepIndex = 0), afterForward.activeCursor)
+        assertEquals(4, afterForward.currentGlobalStep)
+        assertFalse(afterForward.isFinalStep)
+
+        viewModel.onIntent(TutorialFlowIntent.PreviousRequested(segmentIndex = 2))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 2))
+
         val afterBackward = viewModel.uiState.value
-        assertEquals(0, afterBackward.activeSegmentIndex)
-        assertEquals(2, afterBackward.localStepIndex)
+        assertEquals(TutorialCursor(segmentIndex = 0, stepIndex = 2), afterBackward.activeCursor)
         assertEquals(3, afterBackward.currentGlobalStep)
-        assertTrue(afterBackward.enterAtLastStep)
     }
 
     @Test
@@ -380,7 +436,7 @@ class TutorialFlowCoordinatorViewModelTest {
         )
 
         val state = viewModel.uiState.value
-        assertEquals(1, state.activeSegmentIndex)
+        assertEquals(TutorialCursor(segmentIndex = 1, stepIndex = 0), state.activeCursor)
         assertEquals(3, state.totalSteps)
         assertEquals(1, state.currentGlobalStep)
         assertFalse(state.canGoBack)
@@ -391,17 +447,18 @@ class TutorialFlowCoordinatorViewModelTest {
     fun `last disabled segment completes flow from previous enabled segment`() = runTest {
         val viewModel = createViewModel(
             segments = listOf(
-                TutorialSegmentDescriptor(stepCount = 3),
+                TutorialSegmentDescriptor(stepCount = 2),
                 TutorialSegmentDescriptor(stepCount = 2, isEnabled = { false }),
             ),
         )
-        assertTrue(viewModel.uiState.value.isFinalSegment)
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        assertTrue(viewModel.uiState.value.isFinalStep)
         assertTrue(viewModel.uiState.value.isLastEnabledSegment(0))
 
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
 
-        val finalState = viewModel.uiState.value
-        assertTrue(finalState.isFlowExited)
+        assertEquals(TutorialFlowPhase.Exited, viewModel.uiState.value.phase)
         assertEquals(1, tutorialRepository.markCompletedCallCount)
         assertEquals(
             AppAnalyticsEvent.TutorialCompleted(flowKey = testFlow.key),
@@ -410,50 +467,55 @@ class TutorialFlowCoordinatorViewModelTest {
     }
 
     @Test
-    fun `UpdateSessionValue dynamically toggles future segment and recalculates progress`() = runTest {
+    fun `UpdateSessionValue dynamically toggles future segment and updates canGoBack and isFinalStep live`() {
+        val includeIntroKey = TutorialSessionKey(name = "include_intro", defaultValue = false)
         val includeBonusKey = TutorialSessionKey(name = "include_bonus", defaultValue = false)
         val viewModel = createViewModel(
             segments = listOf(
-                TutorialSegmentDescriptor(stepCount = 2),
+                TutorialSegmentDescriptor(
+                    stepCount = 1,
+                    isEnabled = { session -> session.getOrDefault(includeIntroKey, false) },
+                ),
+                TutorialSegmentDescriptor(stepCount = 1),
                 TutorialSegmentDescriptor(
                     stepCount = 3,
                     isEnabled = { session -> session.getOrDefault(includeBonusKey, false) },
                 ),
             ),
         )
-        assertEquals(2, viewModel.uiState.value.totalSteps)
-        assertTrue(viewModel.uiState.value.isLastEnabledSegment(0))
+        assertEquals(TutorialCursor(segmentIndex = 1, stepIndex = 0), viewModel.uiState.value.activeCursor)
+        assertEquals(1, viewModel.uiState.value.totalSteps)
+        assertFalse(viewModel.uiState.value.canGoBack)
+        assertTrue(viewModel.uiState.value.isFinalStep)
 
-        viewModel.onIntent(
-            TutorialFlowIntent.UpdateSessionValue(key = includeBonusKey, value = true),
-        )
+        viewModel.onIntent(TutorialFlowIntent.UpdateSessionValue(key = includeIntroKey, value = true))
+        viewModel.onIntent(TutorialFlowIntent.UpdateSessionValue(key = includeBonusKey, value = true))
+
         assertEquals(5, viewModel.uiState.value.totalSteps)
-        assertFalse(viewModel.uiState.value.isLastEnabledSegment(0))
+        assertTrue(viewModel.uiState.value.canGoBack)
+        assertFalse(viewModel.uiState.value.isFinalStep)
 
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
-        val secondState = viewModel.uiState.value
-        assertEquals(1, secondState.activeSegmentIndex)
-        assertEquals(3, secondState.currentGlobalStep)
-        assertEquals(TutorialProgress(currentStep = 3, totalSteps = 5), secondState.progress)
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 1))
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 1))
+
+        val bonusState = viewModel.uiState.value
+        assertEquals(TutorialCursor(segmentIndex = 2, stepIndex = 0), bonusState.activeCursor)
+        assertEquals(3, bonusState.currentGlobalStep)
+        assertEquals(TutorialProgress(currentStep = 3, totalSteps = 5), bonusState.progress)
     }
 
-    // ---------- Segment handoff state ----------
-
     @Test
-    fun `isSegmentTransition remains true during StepChanged after cross-segment handoff`() {
-        val viewModel = createViewModel(segmentStepCounts = listOf(4, 2))
+    fun `isSegmentTransition remains true during intra-segment steps after cross-segment handoff`() {
+        val viewModel = createViewModel(segmentStepCounts = listOf(1, 2))
         assertFalse(viewModel.uiState.value.isSegmentTransition)
 
-        viewModel.onIntent(TutorialFlowIntent.SegmentCompleted(segmentIndex = 0))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 0))
+        assertFalse(viewModel.uiState.value.isSegmentTransition)
+
+        viewModel.onIntent(TutorialFlowIntent.ExitAnimationFinished(segmentIndex = 0))
         assertTrue(viewModel.uiState.value.isSegmentTransition)
 
-        viewModel.onIntent(TutorialFlowIntent.StepChanged(segmentIndex = 1, localStepIndex = 0))
-        assertTrue(viewModel.uiState.value.isSegmentTransition)
-
-        viewModel.onIntent(TutorialFlowIntent.PreviousSegmentRequested(segmentIndex = 1))
-        assertTrue(viewModel.uiState.value.isSegmentTransition)
-
-        viewModel.onIntent(TutorialFlowIntent.StepChanged(segmentIndex = 0, localStepIndex = 2))
+        viewModel.onIntent(TutorialFlowIntent.NextRequested(segmentIndex = 1))
         assertTrue(viewModel.uiState.value.isSegmentTransition)
     }
 }
