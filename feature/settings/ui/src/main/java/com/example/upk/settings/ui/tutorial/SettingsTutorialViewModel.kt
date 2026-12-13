@@ -1,7 +1,6 @@
 package com.example.upk.settings.ui.tutorial
 
 import androidx.lifecycle.ViewModel
-import com.example.upk.core.domain.tutorial.TutorialSegmentExit
 import com.example.upk.core.domain.tutorial.TutorialSegmentState
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
 import com.example.upk.core.domain.tutorial.TutorialSegmentStepMachine
@@ -39,21 +38,8 @@ internal fun sampleStateForStep(step: SettingsTutorialStep): SettingsUiState = S
     isLoading = false,
 )
 
-data class SettingsTutorialUiState(
-    val sampleState: SettingsUiState = SettingsUiState(
-        themeMode = ThemeMode.SYSTEM,
-        isLoading = false,
-    ),
-    val currentStep: SettingsTutorialStep? = SettingsTutorialStep.SELECT_DARK,
-    val canGoBackToPreviousSegment: Boolean = false,
-    val exit: TutorialSegmentExit? = null,
-) {
-    val currentStepIndex: Int?
-        get() = currentStep?.ordinal
-
-    val canGoBack: Boolean
-        get() = currentStep != null && (currentStep.ordinal > 0 || canGoBackToPreviousSegment)
-}
+typealias SettingsTutorialUiState =
+    TutorialSegmentState<SettingsTutorialStep, SettingsUiState>
 
 sealed interface SettingsTutorialIntent {
     data class SettingsAction(val intent: SettingsIntent) : SettingsTutorialIntent
@@ -84,7 +70,7 @@ class SettingsTutorialViewModel @AssistedInject constructor(
     )
 
     private val _uiState = MutableStateFlow(
-        stepMachine.initialState(startAtLastStep = startAtLastStep).toUiState(),
+        stepMachine.initialState(startAtLastStep = startAtLastStep),
     )
     val uiState: StateFlow<SettingsTutorialUiState> = _uiState.asStateFlow()
 
@@ -92,9 +78,9 @@ class SettingsTutorialViewModel @AssistedInject constructor(
         when (intent) {
             is SettingsTutorialIntent.SettingsAction -> handleSettingsAction(intent.intent)
             SettingsTutorialIntent.BackClicked -> handleBackClicked()
-            SettingsTutorialIntent.NextClicked -> updateSegmentState(stepMachine::advance)
-            SettingsTutorialIntent.PreviousClicked -> updateSegmentState(stepMachine::previous)
-            SettingsTutorialIntent.SkipClicked -> updateSegmentState(stepMachine::skip)
+            SettingsTutorialIntent.NextClicked -> _uiState.update(stepMachine::advance)
+            SettingsTutorialIntent.PreviousClicked -> _uiState.update(stepMachine::previous)
+            SettingsTutorialIntent.SkipClicked -> _uiState.update(stepMachine::skip)
         }
     }
 
@@ -108,8 +94,8 @@ class SettingsTutorialViewModel @AssistedInject constructor(
     }
 
     private fun selectTheme(themeMode: ThemeMode) {
-        updateSegmentState { state ->
-            val currentStep = state.currentStep ?: return@updateSegmentState state
+        _uiState.update { state ->
+            val currentStep = state.currentStep ?: return@update state
             val matchesCurrentStep = when (currentStep) {
                 SettingsTutorialStep.SELECT_DARK -> themeMode == ThemeMode.DARK
                 SettingsTutorialStep.SELECT_LIGHT -> themeMode == ThemeMode.LIGHT
@@ -125,7 +111,7 @@ class SettingsTutorialViewModel @AssistedInject constructor(
     }
 
     private fun handleBackClicked() {
-        updateSegmentState { state ->
+        _uiState.update { state ->
             if (state.currentStep == SettingsTutorialStep.TAP_BACK) {
                 stepMachine.advance(state)
             } else {
@@ -133,27 +119,4 @@ class SettingsTutorialViewModel @AssistedInject constructor(
             }
         }
     }
-
-    private fun updateSegmentState(
-        transform: (TutorialSegmentState<SettingsTutorialStep, SettingsUiState>) -> TutorialSegmentState<SettingsTutorialStep, SettingsUiState>,
-    ) {
-        _uiState.update { uiState ->
-            val currentSegmentState = TutorialSegmentState(
-                sampleState = uiState.sampleState,
-                currentStep = uiState.currentStep,
-                currentStepIndex = uiState.currentStepIndex,
-                canGoBackToPreviousSegment = uiState.canGoBackToPreviousSegment,
-                exit = uiState.exit,
-            )
-            transform(currentSegmentState).toUiState()
-        }
-    }
-
-    private fun TutorialSegmentState<SettingsTutorialStep, SettingsUiState>.toUiState(): SettingsTutorialUiState =
-        SettingsTutorialUiState(
-            sampleState = sampleState,
-            currentStep = currentStep,
-            canGoBackToPreviousSegment = canGoBackToPreviousSegment,
-            exit = exit,
-        )
 }
