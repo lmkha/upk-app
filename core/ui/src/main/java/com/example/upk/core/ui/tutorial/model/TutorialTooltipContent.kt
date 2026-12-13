@@ -1,4 +1,6 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.model
+
+import com.example.upk.core.ui.tutorial.effect.TutorialTapHintEffect
 
 data class TutorialTooltipContent(
     val title: String,
@@ -10,4 +12,6 @@ data class TutorialTooltipContent(
     val previousLabel: String? = null,
     val progress: TutorialProgress? = null,
     val isFinalStep: Boolean = false,
+    val tapHintOverride: TutorialTapHintEffect? = null,
+    val tooltipPlacementOverride: TutorialTooltipPlacement? = null,
 )

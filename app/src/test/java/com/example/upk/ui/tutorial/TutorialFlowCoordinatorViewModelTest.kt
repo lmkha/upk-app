@@ -2,7 +2,7 @@ package com.example.upk.ui.tutorial
 
 import com.example.upk.core.analytics.AppAnalyticsEvent
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
-import com.example.upk.core.ui.tutorial.TutorialProgress
+import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
 import com.example.upk.ui.app.FakeAnalyticsTracker

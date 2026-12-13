@@ -1,4 +1,6 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.model
+
+import com.example.upk.core.ui.tutorial.TutorialOverlay
 
 /**
  * Configures how system back presses behave while a [TutorialOverlay] is visible.

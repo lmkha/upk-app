@@ -11,8 +11,9 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.upk.core.analytics.AppAnalyticsEvent
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
-import com.example.upk.core.ui.tutorial.DEFAULT_TUTORIAL_SETTLE_DELAY_MS
-import com.example.upk.core.ui.tutorial.SEGMENT_HANDOFF_SETTLE_DELAY_MS
+import com.example.upk.core.ui.tutorial.model.LocalTutorialOverlayConfig
+import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
+import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
 import org.junit.Assert.assertEquals
@@ -277,9 +278,15 @@ class TutorialSegmentHostTest {
     }
 
     @Test
-    fun exposesInitialAndHandoffSettleDelayThroughBindings() {
+    fun providesInitialAndHandoffOverlayConfigThroughCompositionLocal() {
         val coordinator = createCoordinator()
-        var latestBindings: TutorialSegmentBindings? = null
+        val providedConfig = TutorialOverlayConfig(
+            motion = TutorialMotionSpec(
+                settleDelayMs = 80L,
+                segmentHandoffSettleDelayMs = 25L,
+            ),
+        )
+        var latestConfig: TutorialOverlayConfig? = null
 
         composeRule.setContent {
             MaterialTheme {
@@ -287,10 +294,11 @@ class TutorialSegmentHostTest {
                     coordinator = coordinator,
                     segmentIndex = 0,
                     segmentRoutes = listOf("segment_0", "segment_1"),
+                    overlayConfig = providedConfig,
                     onNavigateToSegment = {},
                     onExitFlow = {},
                 ) { bindings ->
-                    latestBindings = bindings
+                    latestConfig = LocalTutorialOverlayConfig.current
                     Button(onClick = bindings.onSegmentCompleted) {
                         Text("Complete")
                     }
@@ -299,16 +307,14 @@ class TutorialSegmentHostTest {
         }
 
         composeRule.runOnIdle {
-            assertEquals(false, latestBindings?.isSegmentTransition)
-            assertEquals(DEFAULT_TUTORIAL_SETTLE_DELAY_MS, latestBindings?.settleDelayMs)
+            assertEquals(80L, latestConfig?.motion?.settleDelayMs)
         }
 
         composeRule.onNodeWithText("Complete").performClick()
         composeRule.waitForIdle()
 
         composeRule.runOnIdle {
-            assertEquals(true, latestBindings?.isSegmentTransition)
-            assertEquals(SEGMENT_HANDOFF_SETTLE_DELAY_MS, latestBindings?.settleDelayMs)
+            assertEquals(25L, latestConfig?.motion?.settleDelayMs)
         }
     }
 }

@@ -7,7 +7,7 @@ import com.example.upk.core.analytics.AnalyticsTracker
 import com.example.upk.core.analytics.AppAnalyticsEvent
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
 import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
-import com.example.upk.core.ui.tutorial.TutorialProgress
+import com.example.upk.core.ui.tutorial.model.TutorialProgress
 import com.example.upk.tutorial.domain.models.TutorialFlow
 import com.example.upk.tutorial.domain.usecases.CompleteTutorialUseCase
 import dagger.assisted.Assisted

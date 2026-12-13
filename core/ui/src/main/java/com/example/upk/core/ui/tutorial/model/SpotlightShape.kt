@@ -1,4 +1,4 @@
-package com.example.upk.core.ui.tutorial
+package com.example.upk.core.ui.tutorial.model
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
