@@ -38,14 +38,14 @@ Do **not** mix `if (isTutorial)` flags into production ViewModels, do **not** du
 3. Build an isolated **dumb segment** in the feature's `ui` module:
    - Always pair the segment with a standard `@HiltViewModel class XxxTutorialViewModel @Inject constructor(private val flowController: TutorialFlowController) : ViewModel()` (`XxxTutorialUiState` + `XxxTutorialIntent` + `onIntent`) regardless of how simple the screen's sandbox state is — never use `@AssistedFactory` or duplicate coordinator step-index/exit state machines.
    - Declare a step enum implementing `TutorialSegmentStep` and expose a singleton `XxxTutorialSegment : TutorialSegmentEntry` pairing `id: TutorialSegmentId` and `stepCount` (`XxxTutorialStep.entries.size`) with `Content(modifier)`.
-   - Inside `init`, collect `flowController.observeSegment(XxxTutorialSegment.id).distinctUntilChanged()` to project `TutorialSegmentSnapshot` (`activeStepIndex`, `currentGlobalStep`, `totalSteps`, `canGoBack`, `isFinalStep`) into `XxxTutorialUiState`. When `activeStepIndex == null` (exit animation) or unchanged (configuration change), preserve `sampleState` so the background UI neither flashes nor loses off-step previews.
+   - Inside `init`, collect `flowController.observeSegment(XxxTutorialSegment.id).distinctUntilChanged()` and branch explicitly on sealed `TutorialSegmentSnapshot` (`Active`, `Exiting`, `Inactive`) to project `stepIndex`, `currentGlobalStep`, `totalSteps`, `canGoBack`, and `isFinalStep` into `XxxTutorialUiState`. On `Exiting` or `Inactive`, clear the active step while preserving `sampleState` so the background UI does not flash; on `Active`, preserve `sampleState` when the step is unchanged so off-step previews survive configuration changes.
    - Forward `NextClicked`, `PreviousClicked`, `SkipClicked`, `ExitAnimationFinished`, and matching feature actions directly to `flowController` inside the ViewModel.
    - Split `XxxTutorialScreen(modifier, viewModel = hiltViewModel())` (exact same signature shape as production `XxxScreen`) and stateless `internal XxxTutorialContent(uiState, onIntent, modifier)` wrapping stateless `XxxContent` in `TutorialSegmentScaffold(...)`.
    - **Never** inject `CompleteTutorialUseCase` or reference `TutorialFlow` inside a segment ViewModel.
 4. Orchestrate the flow from `:app` using `tutorialFlowGraph` DSL and `TutorialFlowHostViewModel` scoped to the nested navigation graph (`<Flow>TutorialGraph`):
    - `TutorialFlowHostViewModel` starts a `sessionId` on `TutorialFlowSessionManager` in `init` and clears only its own `sessionId` in `onCleared()` (making system back, re-entry, and rapid close/reopen safe on top of the `@Singleton` runtime).
    - `TutorialFlowSessionManagerImpl` (`@Singleton` in `:feature:tutorial:data`) owns `TutorialFlowPhase` (`Idle`, `Active(cursor)`, `Exiting(fromSegmentIndex, fromStepIndex, pending)`, `Persisting`, `Exited`), shared `TutorialSessionSnapshot`, conditional segment predicates (`isEnabled`), unified global `TutorialProgress`, `canGoBack`, `isFinalStep`, `isSegmentTransition`, `CompleteTutorialUseCase`, and tutorial analytics (`TutorialCompleted`, `TutorialSkipped`).
-   - Enters `TutorialFlowPhase.Exiting` when advancing past a segment's last step, stepping back past step `0`, or skipping — setting `activeStepIndex = null` on `TutorialSegmentSnapshot` so `TutorialOverlay` runs its reverse exit animation before `onExitAnimationFinished(segmentId)` commits navigation or `Persisting -> Exited`.
+   - Enters `TutorialFlowPhase.Exiting` when advancing past a segment's last step, stepping back past step `0`, or skipping — emitting `TutorialSegmentSnapshot.Exiting` for the outgoing segment so `TutorialOverlay` runs its reverse exit animation before `onExitAnimationFinished(segmentId)` commits navigation or `Persisting -> Exited`.
    - Awaits `CompleteTutorialUseCase(flow)` **before** transitioning to `TutorialFlowPhase.Exited`, so `popBackStack` never destroys `TutorialFlowHostViewModel` or triggers `clear` mid-DataStore write.
 
 ---
@@ -72,7 +72,7 @@ TutorialSegmentHost (:app)                   // anchors TutorialFlowHostViewMode
 | `TutorialTargetKey.kt` (`:core:domain`) | Marker interface implemented by each feature's target enum |
 | `TutorialSegmentId.kt` (`:core:domain`) | Inline value class identifying each segment inside a flow |
 | `TutorialSegmentStep.kt` (`:core:domain`) | Contract for a step within a feature segment (`val targetKey: TutorialTargetKey`), decoupled from `TutorialFlow` |
-| `TutorialFlowController.kt` (`:core:domain`) | Consumer interface (`observeSegment`, `next`, `previous`, `skip`, `onExitAnimationFinished`, `updateSession`, `clearSession`) and `TutorialSegmentSnapshot` |
+| `TutorialFlowController.kt` (`:core:domain`) | Consumer interface (`observeSegment`, `next`, `previous`, `skip`, `onExitAnimationFinished`, `updateSession`, `clearSession`) and sealed `TutorialSegmentSnapshot` (`Inactive`, `Active`, `Exiting`) |
 | `TutorialSessionKey.kt` (`:core:domain`) | Typed reference-equality key (`TutorialSessionKey<T>`) and immutable `TutorialSessionSnapshot` for shared flow state |
 | `TutorialSegmentEntry.kt` (`:core:ui`) | Declares `TutorialSegmentEntry` (`id: TutorialSegmentId`, `stepCount: Int`, and `@Composable fun Content(modifier: Modifier)`) |
 | `TutorialProgress.kt` (`model/`) | One-based global step progress (`currentStep`, `totalSteps`) with invariant checks |
@@ -240,30 +240,49 @@ class PlayerTutorialViewModel @Inject constructor(
             flowController.observeSegment(PlayerTutorialSegment.id)
                 .distinctUntilChanged()
                 .collect { snapshot ->
-                    val nextStep = snapshot.activeStepIndex?.let {
-                        PlayerTutorialStep.entries.getOrNull(it)
-                    }
-                    val nextProgress = nextStep?.let {
-                        TutorialProgress(
-                            currentStep = snapshot.currentGlobalStep,
-                            totalSteps = snapshot.totalSteps,
-                        )
-                    }
-                    _uiState.update { state ->
-                        val nextSampleState = if (nextStep == null || nextStep == state.activeStep) {
-                            state.sampleState
-                        } else {
-                            sampleStateForStep(nextStep)
-                        }
-                        state.copy(
-                            activeStep = nextStep,
-                            sampleState = nextSampleState,
-                            progress = nextProgress,
-                            canGoBack = snapshot.canGoBack,
-                            isFinalStep = snapshot.isFinalStep,
-                        )
+                    when (snapshot) {
+                        is TutorialSegmentSnapshot.Active -> showStep(snapshot)
+                        TutorialSegmentSnapshot.Exiting -> clearActiveStep()
+                        TutorialSegmentSnapshot.Inactive -> clearActiveStep()
                     }
                 }
+        }
+    }
+
+    private fun showStep(snapshot: TutorialSegmentSnapshot.Active) {
+        val step = PlayerTutorialStep.entries.getOrNull(snapshot.stepIndex)
+        if (step == null) {
+            clearActiveStep()
+            return
+        }
+        val progress = TutorialProgress(
+            currentStep = snapshot.currentGlobalStep,
+            totalSteps = snapshot.totalSteps,
+        )
+        _uiState.update { state ->
+            val nextSampleState = if (step == state.activeStep) {
+                state.sampleState
+            } else {
+                sampleStateForStep(step)
+            }
+            state.copy(
+                activeStep = step,
+                sampleState = nextSampleState,
+                progress = progress,
+                canGoBack = snapshot.canGoBack,
+                isFinalStep = snapshot.isFinalStep,
+            )
+        }
+    }
+
+    private fun clearActiveStep() {
+        _uiState.update { state ->
+            state.copy(
+                activeStep = null,
+                progress = null,
+                canGoBack = false,
+                isFinalStep = false,
+            )
         }
     }
 
@@ -344,7 +363,7 @@ internal fun PlayerTutorialContent(
 }
 ```
 
-- **Preserve `sampleState` on `activeStepIndex = null`:** When `TutorialFlowSessionManagerImpl` enters `Exiting`, `snapshot.activeStepIndex` becomes `null` while the exit reveal plays. Keeping `sampleState` untouched on `null` prevents the background UI from jumping back to step 0 during the exit animation, and preserving `sampleState` when `nextStep == state.activeStep` keeps off-step previews intact across configuration changes or session updates.
+- **Preserve `sampleState` on `Exiting` / `Inactive`:** When `TutorialFlowSessionManagerImpl` enters `Exiting`, `observeSegment(...)` emits `TutorialSegmentSnapshot.Exiting` while the exit reveal plays. Keeping `sampleState` untouched in `clearActiveStep()` prevents the background UI from jumping back to step 0 during the exit animation, and preserving `sampleState` when `step == state.activeStep` keeps off-step previews intact across configuration changes or session updates.
 - Inside `toTooltipContent(isFinalStep, progress, previousLabel)`: pass `previousLabel = previousLabel` (uses `CoreUiR.string.tutorial_action_previous`, i.e., `"Previous"`, **not** `"Back"`), pass `progress = progress`, and set `isFinalStep = isFinalStep` on the segment's final step so `TutorialTooltipCard` automatically renders `:core:ui`'s `"Done"` / `"Next"` and `"Close tutorial"` resources.
 
 ### Step 5: Wire nested tutorial graph in `:app`
@@ -376,7 +395,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
 
 3. **Shared flow session state & conditional segments (when needed):**
    - Declare a typed `TutorialSessionKey<T>` (e.g., `val SelectedPreviewThemeKey = TutorialSessionKey(name = "preview_theme", defaultValue = ThemeMode.SYSTEM)`).
-   - ViewModels read `snapshot.session[SelectedPreviewThemeKey]` from `observeSegment(...)` and update it directly via `flowController.updateSession(SelectedPreviewThemeKey, ...)` / `flowController.clearSession(...)`.
+   - ViewModels read `snapshot.session[SelectedPreviewThemeKey]` when `snapshot is TutorialSegmentSnapshot.Active` in `observeSegment(...)` and update it directly via `flowController.updateSession(SelectedPreviewThemeKey, ...)` / `flowController.clearSession(...)`.
    - Conditional segments pass `isEnabled = { session -> ... }` to `segment(...)`; `TutorialFlowSessionManagerImpl` automatically skips disabled segments forward/backward and recalculates `totalSteps`, `currentGlobalStep`, `isFinalStep`, and `canGoBack` live.
 
 4. **What `tutorialFlowGraph` + `TutorialSegmentHost` handle automatically:**

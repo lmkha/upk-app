@@ -129,22 +129,37 @@ data class TutorialFlowState(
         enabledSegmentIndices.any { it < segmentIndex }
 
     fun snapshotFor(segmentId: TutorialSegmentId): TutorialSegmentSnapshot {
-        if (phase == TutorialFlowPhase.Idle) {
-            return TutorialSegmentSnapshot()
-        }
         val segmentIndex = segmentIds.indexOf(segmentId)
         if (segmentIndex < 0) {
-            return TutorialSegmentSnapshot()
+            return TutorialSegmentSnapshot.Inactive
         }
-        val activeStepIndex = activeStepIndexFor(segmentIndex)
-        return TutorialSegmentSnapshot(
-            activeStepIndex = activeStepIndex,
-            currentGlobalStep = currentGlobalStep,
-            totalSteps = totalSteps,
-            canGoBack = activeStepIndex != null && canGoBack,
-            isFinalStep = activeStepIndex != null && isFinalStep,
-            session = session,
-        )
+        return when (val currentPhase = phase) {
+            is TutorialFlowPhase.Active -> {
+                if (currentPhase.cursor.segmentIndex == segmentIndex) {
+                    TutorialSegmentSnapshot.Active(
+                        stepIndex = currentPhase.cursor.stepIndex,
+                        currentGlobalStep = currentGlobalStep,
+                        totalSteps = totalSteps,
+                        canGoBack = canGoBack,
+                        isFinalStep = isFinalStep,
+                        session = session,
+                    )
+                } else {
+                    TutorialSegmentSnapshot.Inactive
+                }
+            }
+            is TutorialFlowPhase.Exiting -> {
+                if (currentPhase.fromSegmentIndex == segmentIndex) {
+                    TutorialSegmentSnapshot.Exiting
+                } else {
+                    TutorialSegmentSnapshot.Inactive
+                }
+            }
+            TutorialFlowPhase.Idle,
+            TutorialFlowPhase.Persisting,
+            TutorialFlowPhase.Exited,
+            -> TutorialSegmentSnapshot.Inactive
+        }
     }
 
     private fun globalStepFor(

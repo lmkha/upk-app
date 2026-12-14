@@ -3,6 +3,7 @@ package com.example.upk.home.ui.tutorial.opensettings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.upk.core.domain.tutorial.TutorialFlowController
+import com.example.upk.core.domain.tutorial.TutorialSegmentSnapshot
 import com.example.upk.core.domain.tutorial.TutorialSegmentStep
 import com.example.upk.core.domain.tutorial.TutorialTargetKey
 import com.example.upk.core.ui.tutorial.model.TutorialProgress
@@ -76,24 +77,43 @@ class HomeOpenSettingsTutorialViewModel @Inject constructor(
             flowController.observeSegment(HomeOpenSettingsTutorialSegment.id)
                 .distinctUntilChanged()
                 .collect { snapshot ->
-                    val nextStep = snapshot.activeStepIndex?.let {
-                        HomeOpenSettingsTutorialStep.entries.getOrNull(it)
-                    }
-                    val nextProgress = nextStep?.let {
-                        TutorialProgress(
-                            currentStep = snapshot.currentGlobalStep,
-                            totalSteps = snapshot.totalSteps,
-                        )
-                    }
-                    _uiState.update { state ->
-                        state.copy(
-                            activeStep = nextStep,
-                            progress = nextProgress,
-                            canGoBack = snapshot.canGoBack,
-                            isFinalStep = snapshot.isFinalStep,
-                        )
+                    when (snapshot) {
+                        is TutorialSegmentSnapshot.Active -> showStep(snapshot)
+                        TutorialSegmentSnapshot.Exiting -> clearActiveStep()
+                        TutorialSegmentSnapshot.Inactive -> clearActiveStep()
                     }
                 }
+        }
+    }
+
+    private fun showStep(snapshot: TutorialSegmentSnapshot.Active) {
+        val step = HomeOpenSettingsTutorialStep.entries.getOrNull(snapshot.stepIndex)
+        if (step == null) {
+            clearActiveStep()
+            return
+        }
+        val progress = TutorialProgress(
+            currentStep = snapshot.currentGlobalStep,
+            totalSteps = snapshot.totalSteps,
+        )
+        _uiState.update { state ->
+            state.copy(
+                activeStep = step,
+                progress = progress,
+                canGoBack = snapshot.canGoBack,
+                isFinalStep = snapshot.isFinalStep,
+            )
+        }
+    }
+
+    private fun clearActiveStep() {
+        _uiState.update { state ->
+            state.copy(
+                activeStep = null,
+                progress = null,
+                canGoBack = false,
+                isFinalStep = false,
+            )
         }
     }
 

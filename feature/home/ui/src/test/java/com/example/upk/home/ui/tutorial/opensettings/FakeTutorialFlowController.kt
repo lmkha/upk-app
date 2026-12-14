@@ -4,16 +4,20 @@ import com.example.upk.core.domain.tutorial.TutorialFlowController
 import com.example.upk.core.domain.tutorial.TutorialSegmentId
 import com.example.upk.core.domain.tutorial.TutorialSegmentSnapshot
 import com.example.upk.core.domain.tutorial.TutorialSessionKey
+import com.example.upk.core.domain.tutorial.TutorialSessionSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class FakeTutorialFlowController(
-    initialSnapshot: TutorialSegmentSnapshot = TutorialSegmentSnapshot(),
+    initialSnapshot: TutorialSegmentSnapshot = TutorialSegmentSnapshot.Inactive,
 ) : TutorialFlowController {
 
     private val snapshot = MutableStateFlow(initialSnapshot)
-    private val _session = MutableStateFlow(initialSnapshot.session)
+    private val _session = MutableStateFlow(
+        (initialSnapshot as? TutorialSegmentSnapshot.Active)?.session
+            ?: TutorialSessionSnapshot.Empty,
+    )
 
     val observedSegmentIds = mutableListOf<TutorialSegmentId>()
     val nextIds = mutableListOf<TutorialSegmentId>()
@@ -23,6 +27,9 @@ class FakeTutorialFlowController(
 
     fun emitSnapshot(newSnapshot: TutorialSegmentSnapshot) {
         snapshot.value = newSnapshot
+        if (newSnapshot is TutorialSegmentSnapshot.Active) {
+            _session.value = newSnapshot.session
+        }
     }
 
     override fun observeSegment(segmentId: TutorialSegmentId): Flow<TutorialSegmentSnapshot> {
@@ -52,12 +59,18 @@ class FakeTutorialFlowController(
     ) {
         val updated = _session.value.withValue(key, value)
         _session.value = updated
-        snapshot.value = snapshot.value.copy(session = updated)
+        val current = snapshot.value
+        if (current is TutorialSegmentSnapshot.Active) {
+            snapshot.value = current.copy(session = updated)
+        }
     }
 
     override fun clearSession(key: TutorialSessionKey<*>) {
         val updated = _session.value.withoutValue(key)
         _session.value = updated
-        snapshot.value = snapshot.value.copy(session = updated)
+        val current = snapshot.value
+        if (current is TutorialSegmentSnapshot.Active) {
+            snapshot.value = current.copy(session = updated)
+        }
     }
 }
