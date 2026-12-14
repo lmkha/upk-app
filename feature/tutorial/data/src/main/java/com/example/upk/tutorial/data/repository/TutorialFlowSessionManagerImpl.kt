@@ -111,66 +111,62 @@ class TutorialFlowSessionManagerImpl @Inject constructor(
         state.map { it.snapshotFor(segmentId) }.distinctUntilChanged()
 
     override fun next(segmentId: TutorialSegmentId) {
-        synchronized(stateLock) {
-            val currentState = _state.value
-            val activePhase = currentState.phase as? TutorialFlowPhase.Active ?: return
+        updateState { currentState ->
+            val activePhase = currentState.phase as? TutorialFlowPhase.Active
+                ?: return@updateState currentState
             val cursor = activePhase.cursor
             val segmentIndex = currentState.segmentIds.indexOf(segmentId)
-            if (segmentIndex < 0 || segmentIndex != cursor.segmentIndex) return
+            if (segmentIndex < 0 || segmentIndex != cursor.segmentIndex) {
+                return@updateState currentState
+            }
 
             val lastStepIndex = currentState.segmentStepCounts[cursor.segmentIndex] - 1
-            if (cursor.stepIndex < lastStepIndex) {
-                _state.value = currentState.copy(
-                    phase = TutorialFlowPhase.Active(
-                        cursor.copy(stepIndex = cursor.stepIndex + 1),
-                    ),
-                )
-                return
-            }
-
-            val nextEnabledIndex = currentState.enabledSegmentIndices.firstOrNull {
-                it > cursor.segmentIndex
-            }
-            val pending = if (nextEnabledIndex != null) {
-                TutorialPendingTransition.MoveTo(
-                    target = TutorialCursor(segmentIndex = nextEnabledIndex, stepIndex = 0),
+            val nextPhase = if (cursor.stepIndex < lastStepIndex) {
+                TutorialFlowPhase.Active(
+                    cursor.copy(stepIndex = cursor.stepIndex + 1),
                 )
             } else {
-                TutorialPendingTransition.CompleteFlow
-            }
-            _state.value = currentState.copy(
-                phase = TutorialFlowPhase.Exiting(
+                val nextEnabledIndex = currentState.enabledSegmentIndices.firstOrNull {
+                    it > cursor.segmentIndex
+                }
+                val pending = if (nextEnabledIndex != null) {
+                    TutorialPendingTransition.MoveTo(
+                        target = TutorialCursor(segmentIndex = nextEnabledIndex, stepIndex = 0),
+                    )
+                } else {
+                    TutorialPendingTransition.CompleteFlow
+                }
+                TutorialFlowPhase.Exiting(
                     fromSegmentIndex = cursor.segmentIndex,
                     fromStepIndex = cursor.stepIndex,
                     pending = pending,
-                ),
-            )
+                )
+            }
+
+            currentState.copy(phase = nextPhase)
         }
     }
 
     override fun previous(segmentId: TutorialSegmentId) {
-        synchronized(stateLock) {
-            val currentState = _state.value
-            val activePhase = currentState.phase as? TutorialFlowPhase.Active ?: return
+        updateState { currentState ->
+            val activePhase = currentState.phase as? TutorialFlowPhase.Active
+                ?: return@updateState currentState
             val cursor = activePhase.cursor
             val segmentIndex = currentState.segmentIds.indexOf(segmentId)
-            if (segmentIndex < 0 || segmentIndex != cursor.segmentIndex) return
-
-            if (cursor.stepIndex > 0) {
-                _state.value = currentState.copy(
-                    phase = TutorialFlowPhase.Active(
-                        cursor.copy(stepIndex = cursor.stepIndex - 1),
-                    ),
-                )
-                return
+            if (segmentIndex < 0 || segmentIndex != cursor.segmentIndex) {
+                return@updateState currentState
             }
 
-            val previousEnabledIndex = currentState.enabledSegmentIndices.lastOrNull {
-                it < cursor.segmentIndex
-            } ?: return
-            val previousLastStepIndex = currentState.segmentStepCounts[previousEnabledIndex] - 1
-            _state.value = currentState.copy(
-                phase = TutorialFlowPhase.Exiting(
+            val nextPhase = if (cursor.stepIndex > 0) {
+                TutorialFlowPhase.Active(
+                    cursor.copy(stepIndex = cursor.stepIndex - 1),
+                )
+            } else {
+                val previousEnabledIndex = currentState.enabledSegmentIndices.lastOrNull {
+                    it < cursor.segmentIndex
+                } ?: return@updateState currentState
+                val previousLastStepIndex = currentState.segmentStepCounts[previousEnabledIndex] - 1
+                TutorialFlowPhase.Exiting(
                     fromSegmentIndex = cursor.segmentIndex,
                     fromStepIndex = cursor.stepIndex,
                     pending = TutorialPendingTransition.MoveTo(
@@ -179,20 +175,24 @@ class TutorialFlowSessionManagerImpl @Inject constructor(
                             stepIndex = previousLastStepIndex,
                         ),
                     ),
-                ),
-            )
+                )
+            }
+
+            currentState.copy(phase = nextPhase)
         }
     }
 
     override fun skip(segmentId: TutorialSegmentId) {
-        synchronized(stateLock) {
-            val currentState = _state.value
-            val activePhase = currentState.phase as? TutorialFlowPhase.Active ?: return
+        updateState { currentState ->
+            val activePhase = currentState.phase as? TutorialFlowPhase.Active
+                ?: return@updateState currentState
             val cursor = activePhase.cursor
             val segmentIndex = currentState.segmentIds.indexOf(segmentId)
-            if (segmentIndex < 0 || segmentIndex != cursor.segmentIndex) return
+            if (segmentIndex < 0 || segmentIndex != cursor.segmentIndex) {
+                return@updateState currentState
+            }
 
-            _state.value = currentState.copy(
+            currentState.copy(
                 phase = TutorialFlowPhase.Exiting(
                     fromSegmentIndex = cursor.segmentIndex,
                     fromStepIndex = cursor.stepIndex,
@@ -252,16 +252,16 @@ class TutorialFlowSessionManagerImpl @Inject constructor(
         key: TutorialSessionKey<T>,
         value: T,
     ) {
-        synchronized(stateLock) {
-            val currentState = _state.value
-            val activePhase = currentState.phase as? TutorialFlowPhase.Active ?: return
+        updateState { currentState ->
+            val activePhase = currentState.phase as? TutorialFlowPhase.Active
+                ?: return@updateState currentState
             val updatedSession = currentState.session.withValue(key, value)
             val updatedEnabled = computeEnabledSegmentIndices(
                 conditions = segmentConditions,
                 session = updatedSession,
                 fallbackIndex = activePhase.cursor.segmentIndex,
             )
-            _state.value = currentState.copy(
+            currentState.copy(
                 session = updatedSession,
                 enabledSegmentIndices = updatedEnabled,
             )
@@ -269,16 +269,16 @@ class TutorialFlowSessionManagerImpl @Inject constructor(
     }
 
     override fun clearSession(key: TutorialSessionKey<*>) {
-        synchronized(stateLock) {
-            val currentState = _state.value
-            val activePhase = currentState.phase as? TutorialFlowPhase.Active ?: return
+        updateState { currentState ->
+            val activePhase = currentState.phase as? TutorialFlowPhase.Active
+                ?: return@updateState currentState
             val updatedSession = currentState.session.withoutValue(key)
             val updatedEnabled = computeEnabledSegmentIndices(
                 conditions = segmentConditions,
                 session = updatedSession,
                 fallbackIndex = activePhase.cursor.segmentIndex,
             )
-            _state.value = currentState.copy(
+            currentState.copy(
                 session = updatedSession,
                 enabledSegmentIndices = updatedEnabled,
             )
@@ -295,15 +295,24 @@ class TutorialFlowSessionManagerImpl @Inject constructor(
                 // Keep flow excitable even if persistence fails.
             }
             analyticsTracker.logEvent(request.event)
-            synchronized(stateLock) {
-                val current = _state.value
+            updateState { current ->
                 if (
                     current.sessionId == request.sessionId &&
                     current.phase == TutorialFlowPhase.Persisting
                 ) {
-                    _state.value = current.copy(phase = TutorialFlowPhase.Exited)
+                    current.copy(phase = TutorialFlowPhase.Exited)
+                } else {
+                    current
                 }
             }
+        }
+    }
+
+    private inline fun updateState(
+        transform: (TutorialFlowState) -> TutorialFlowState,
+    ) {
+        synchronized(stateLock) {
+            _state.value = transform(_state.value)
         }
     }
 
