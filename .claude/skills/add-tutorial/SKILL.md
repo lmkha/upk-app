@@ -1,6 +1,6 @@
 ---
 name: add-tutorial
-description: Add an interactive spotlight tutorial for a feature screen (TutorialFlow entry, target keys, isolated sandbox ViewModel + Screen + Entry, unit and Compose tests, and navigation wiring) following docs/tutorial-guide.md. Use when asked to add a tutorial or onboarding flow, e.g. "/add-tutorial home HomeOnboarding".
+description: Add an interactive spotlight tutorial for a feature screen (TutorialFlow entry, target keys, isolated sandbox ViewModel + Screen + Entry, unit tests, and navigation wiring) following docs/tutorial-guide.md. Use when asked to add a tutorial or onboarding flow, e.g. "/add-tutorial home HomeOnboarding".
 ---
 
 # Add an interactive tutorial
@@ -40,7 +40,6 @@ Arguments: `<feature> <TutorialName>` (e.g. `home HomeOnboarding` or `player Pla
 6. **Tests:**
    - Unit test `<TutorialName>ViewModelTest.kt` under `feature/<feature>/ui/src/test` with `MainDispatcherRule` and `FakeTutorialFlowController`: `<TutorialName>Segment.id`/`stepCount`, snapshot observation updates and `null` exit preservation, action intents calling `flowController.next(...)` or previewing sandbox state, and `NextClicked`/`PreviousClicked`/`SkipClicked`/`ExitAnimationFinished` forwarding.
    - Verify `NavigationAnalyticsTest` covers every new `Destination.Screen` route.
-   - Compose test `<TutorialName>ScreenTest.kt` under `feature/<feature>/ui/src/androidTest` with `androidx.compose.ui.test.junit4.v2.createComposeRule`, a hand-written fake `TutorialFlowController`, and a hand-built `<TutorialName>ViewModel(controller)`: progress text, `"Previous"` button visibility and action, `"Done"`/`"Next"` label, sandbox state behavior, and exit completion.
 7. **Verify:**
-   - Run `./gradlew :core:domain:testDebugUnitTest :core:ui:testDebugUnitTest :feature:tutorial:domain:testDebugUnitTest :feature:tutorial:data:testDebugUnitTest :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :feature:<feature>:ui:testDebugUnitTest :feature:<feature>:ui:compileDebugAndroidTestKotlin :app:assembleDebug`.
+   - Run `./gradlew :core:domain:testDebugUnitTest :core:ui:testDebugUnitTest :feature:tutorial:domain:testDebugUnitTest :feature:tutorial:data:testDebugUnitTest :app:testDebugUnitTest :feature:<feature>:ui:testDebugUnitTest :app:assembleDebug`.
 8. Finish with the file list and the exact `git add` / `git commit` commands (`feat(<feature>): add <TutorialName> tutorial`).

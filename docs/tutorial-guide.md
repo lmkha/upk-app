@@ -420,6 +420,4 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
 ./gradlew :feature:home:ui:testDebugUnitTest
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:lintDebug :app:assembleDebug
-./gradlew :app:compileDebugAndroidTestKotlin :core:ui:compileDebugAndroidTestKotlin :feature:settings:ui:compileDebugAndroidTestKotlin :feature:home:ui:compileDebugAndroidTestKotlin
-./gradlew :core:ui:connectedDebugAndroidTest   # requires an emulator or device
 ```

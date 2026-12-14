@@ -26,7 +26,7 @@ description: Open a pull request from the current branch to main with a standard
 
    ## Test plan
    - [ ] `./gradlew testDebugUnitTest` passes
-   - [ ] `./gradlew :<module>:connectedDebugAndroidTest` on an emulator (if Compose/DataStore changed)
+   - [ ] `./gradlew :<module>:connectedDebugAndroidTest` on an emulator (if DataStore or other data-layer instrumented tests changed)
    - [ ] Manual: <steps to verify in the app>
 
    ## Screenshots
