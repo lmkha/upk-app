@@ -29,7 +29,7 @@ Current features: `auth`, `home`, `payment`, `settings`, `tutorial` (`tutorial` 
 - `domain` exposes interfaces; `data` implements them and binds with Hilt (`@Binds` in a `@Module` under `di/`).
 - Use cases are single-purpose classes with `operator fun invoke`, injected via `@Inject constructor`.
 - ViewModels expose one `StateFlow<XxxUiState>` and receive events through a `sealed interface XxxIntent` via `onIntent(intent)`. See `SettingsViewModel` as the reference.
-- Composable screens with a ViewModel are split into a stateful `XxxScreen(viewModel = hiltViewModel())` and a stateless `internal XxxContent(uiState, onIntent, ...)`, so tests can pass a hand-built ViewModel and previews or interactive tutorials can reuse `XxxContent` directly.
+- Composable screens with a ViewModel are split into a stateful `XxxScreen(viewModel = hiltViewModel())` and a stateless `internal XxxContent(uiState, onIntent, ...)`, so previews and interactive tutorials can reuse `XxxContent` directly.
 - Local persistence uses Proto DataStore. Proto files live in `src/main/proto`, serializers under `local/datastore/`.
 - Interactive tutorials follow the reactive singleton session pattern: `TutorialFlowSessionManagerImpl` (`:feature:tutorial:data`) owns the single active tutorial `StateFlow` and exposes `TutorialFlowController` (`:core:domain`) directly to each segment's `@HiltViewModel @Inject constructor(flowController: TutorialFlowController)` `XxxTutorialViewModel`, paired with `XxxTutorialSegment : TutorialSegmentEntry` + `XxxTutorialScreen(viewModel)` reusing stateless `XxxContent`, while `:app`'s `NavGraph`-scoped `TutorialFlowHostViewModel` anchors session lifecycle; never add `isTutorial` flags to production ViewModels or `@AssistedFactory` boilerplate to segment ViewModels. See `docs/tutorial-guide.md`.
 
@@ -48,7 +48,7 @@ Detailed rules for writing tests and fakes are in `.claude/rules/testing.md` (mi
 - Prefer hand-written fakes over mocking libraries. Fakes live next to the tests that use them (`FakeSettingsRepository`, `FakeDataStore`); test source sets are not shared, so each module keeps its own copy.
 - Test names are backtick sentences describing behaviour: `` `selecting the current theme does not call repository` ``.
 - Coroutines: `runBlocking` for a plain suspend call; `runTest` + `UnconfinedTestDispatcher` when the code under test launches coroutines; ViewModel tests use `MainDispatcherRule`.
-- Compose screens get an instrumented test under `src/androidTest` using `androidx.compose.ui.test.junit4.v2.createComposeRule`.
+- Do not write Compose UI instrumented tests under `src/androidTest`; test presentation logic in ViewModel unit tests under `src/test` and verify UI via `@Preview` and manual runs. Reserve `src/androidTest` for data-layer tests that require a real `Context` or file system (e.g. Proto DataStore).
 - Do not write tests for interfaces, plain data classes or Hilt modules.
 - Run the affected module's tests before reporting work as done (see Commands below).
 
@@ -57,7 +57,7 @@ Detailed rules for writing tests and fakes are in `.claude/rules/testing.md` (mi
 ```bash
 ./gradlew :feature:settings:domain:testDebugUnitTest      # unit tests, one module
 ./gradlew testDebugUnitTest                               # unit tests, whole project
-./gradlew :feature:settings:ui:connectedDebugAndroidTest  # instrumented tests (needs emulator)
+./gradlew :feature:settings:data:connectedDebugAndroidTest  # data-layer instrumented tests (needs emulator)
 ./gradlew :app:assembleDebug                              # build the debug APK
 ./gradlew lintDebug                                       # Android lint, whole project
 ./gradlew compileDebugAndroidTestKotlin                   # compile instrumented tests without an emulator
@@ -107,7 +107,7 @@ Tool-specific settings: `.claude/settings.json` (Claude Code), `.codex/config.to
 | Skill | Use it for |
 | --- | --- |
 | `add-feature` | scaffold `domain`/`data`/`ui` modules for a new feature and wire them into Gradle, Hilt and navigation |
-| `add-screen` | Compose screen + ViewModel + UiState/Intent + unit test + Compose test + navigation entry |
+| `add-screen` | Compose screen + ViewModel + UiState/Intent + ViewModel unit test + navigation entry |
 | `add-tutorial` | interactive spotlight tutorial for a screen: `TutorialFlow`, target keys, sandbox ViewModel/Screen, tests and navigation |
 | `add-repository` | domain interface + data impl + Hilt binding + fake + tests, or add a method to an existing repository |
 | `add-use-case` | new use case + unit test in a feature's domain module |

@@ -15,7 +15,7 @@ Arguments: `<feature> <field_name> <type>` (e.g. `settings notifications_enabled
 4. Domain: add the model/enum under `domain/models` if the proto type is an enum, and the two methods to `<Feature>Repository`.
 5. Repository Impl: map proto -> domain (`UNSPECIFIED`/`UNRECOGNIZED` -> default) and domain -> proto; apply `distinctUntilChanged()`; normalize input if it is a string.
 6. Use cases: `Get<Field>UseCase` and `Update<Field>UseCase` via `/add-use-case` if ui will use them.
-7. Update every fake implementing the touched interfaces (`Fake<Feature>LocalDataSource`, `Fake<Feature>Repository` in test and androidTest sets).
+7. Update every fake implementing the touched interfaces (`Fake<Feature>LocalDataSource`, `Fake<Feature>Repository` across test source sets).
 8. Tests to add:
    - `<Feature>LocalDataSourceImplTest`: default value, set/observe, setting the new field keeps other fields and vice versa.
    - `<Feature>RepositoryImplTest`: every enum branch, default mapping, round trip.

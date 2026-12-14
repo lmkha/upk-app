@@ -22,7 +22,7 @@ Arguments: `<feature> <Name>` for a new repository, or `<feature> <ExistingRepos
 
 1. Add the method to the domain interface.
 2. Implement it in the Impl (plus data source method if needed).
-3. Update every fake that implements the interface (`grep -rl "<Name>Repository" --include=*.kt */src/test */src/androidTest`); the build will fail otherwise.
+3. Update every fake that implements the interface (`grep -rl "<Name>Repository" --include=*.kt */src/test`); the build will fail otherwise.
 4. Add tests for the new method in the Impl test, and a use case via `/add-use-case` if ui will call it.
 5. Run the data and domain module tests, and the ui module tests if fakes there changed.
 

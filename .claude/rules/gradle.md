@@ -13,7 +13,7 @@ paths:
   - add a `[libraries]` entry (kebab-case key, `module = "group:artifact"`, `version.ref`),
   - reference it as `libs.group.artifact` in the module. Never write a version string in a `build.gradle.kts`.
 - Compose artifacts have no version: they come from `platform(libs.androidx.compose.bom)`.
-- Test dependencies go under `testImplementation` / `androidTestImplementation`; `ui-test-manifest` goes under `debugImplementation`.
+- Test dependencies go under `testImplementation` / `androidTestImplementation`.
 - New modules copy the closest existing module's `build.gradle.kts` as a template:
   - domain: `feature/settings/domain/build.gradle.kts`
   - data (with DataStore/proto): `feature/settings/data/build.gradle.kts`

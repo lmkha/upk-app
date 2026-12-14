@@ -1,6 +1,6 @@
 ---
 name: write-tests
-description: Write unit tests (and a Compose test for screens) for an existing class following the project's testing conventions. Use when asked to "write tests for X", "add coverage for X" or "/write-tests feature/payment/.../PaymentRepositoryImpl.kt".
+description: Write unit tests for an existing class following the project's testing conventions. Use when asked to "write tests for X", "add coverage for X" or "/write-tests feature/payment/.../PaymentRepositoryImpl.kt".
 ---
 
 # Write tests for an existing class
@@ -11,7 +11,7 @@ Argument: a file path or class name.
 
 1. Read the class and every interface it depends on. Decide the test type:
    - use case / repository / data source / serializer / ViewModel / plain Kotlin -> unit test under `src/test`,
-   - `@Composable` screen -> Compose test under `src/androidTest`,
+   - `@Composable` screen or pure UI composable -> no Compose instrumented test (test the ViewModel or pure logic helpers under `src/test` instead; say so),
    - Hilt module, interface, plain data class, Retrofit interface -> no test; say so.
 2. Reuse existing fakes from the module's `src/test`. If a dependency has no fake, create `Fake<Interface>` next to the test (in-memory state, call counters with `private set`, optional error/gate switches).
 3. List the behaviours before writing code: happy path, each branch of every `when`/`if`, default and empty inputs, error path, default error message, "does nothing when" guards, idempotence. Each becomes one test named as a backtick sentence.

@@ -29,7 +29,7 @@ Target: working tree by default, or a branch / PR number if given (`gh pr diff <
    - New dependencies go through `libs.versions.toml`; no duplicate `include` lines; namespaces match paths.
 
    **Tests**
-   - Every new use case / repository / data source / ViewModel has unit tests; new screens have a Compose test.
+   - Every new use case / repository / data source / ViewModel has unit tests under `src/test` (Compose screens do not require `androidTest`).
    - Fakes updated for interface changes; tests assert behaviour, not implementation details; names are backtick sentences in English.
    - Tests actually ran: ask for or run `./gradlew :<module>:testDebugUnitTest`.
 

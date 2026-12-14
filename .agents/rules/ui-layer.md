@@ -24,7 +24,7 @@ Reference implementation: `feature/settings/ui/.../SettingsViewModel.kt`.
 
 ## Composables
 
-- Screen entry point: `@Composable fun <Name>Screen(modifier: Modifier = Modifier, viewModel: <Name>ViewModel = hiltViewModel(), onNavigateToX: () -> Unit = {})`. Keep `viewModel` as a parameter so tests can inject one.
+- Screen entry point: `@Composable fun <Name>Screen(modifier: Modifier = Modifier, viewModel: <Name>ViewModel = hiltViewModel(), onNavigateToX: () -> Unit = {})`. Keep `viewModel = hiltViewModel()` as a default parameter.
 - Collect state with `collectAsStateWithLifecycle()`.
 - Always split screens that have a ViewModel into a stateful `<Name>Screen(modifier, viewModel, onNavigate...)` and a stateless `internal fun <Name>Content(uiState, onIntent, ..., modifier)`. `<Name>Screen` collects state with `collectAsStateWithLifecycle()` and wires callbacks; `<Name>Content` renders the UI and serves as the target for `@Preview` and any future tutorial sandbox.
 - Navigation callbacks are plain lambdas passed in; a feature module never references `NavController` or `Destination`.
@@ -58,4 +58,4 @@ Full guide: `docs/tutorial-guide.md`.
 ## Tests
 
 - ViewModel: unit test under `src/test` with `MainDispatcherRule` and the feature's `Fake<Feature>Repository` plus real use cases.
-- Screen: Compose test under `src/androidTest` with `androidx.compose.ui.test.junit4.v2.createComposeRule`, rendering the screen with a hand-built ViewModel.
+- Screen / Composable: do not write Compose instrumented tests under `src/androidTest`; test presentation logic in ViewModel unit tests and pure UI helpers under `src/test`, and verify UI via `@Preview` and manual runs.
