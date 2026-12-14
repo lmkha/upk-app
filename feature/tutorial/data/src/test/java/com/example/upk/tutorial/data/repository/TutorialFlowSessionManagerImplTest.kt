@@ -68,7 +68,7 @@ class TutorialFlowSessionManagerImplTest {
         assertEquals(0L, state.sessionId)
         assertEquals(TutorialFlowPhase.Idle, state.phase)
         assertNull(state.activeCursor)
-        assertEquals(TutorialSegmentSnapshot(), state.snapshotFor(segment0))
+        assertEquals(TutorialSegmentSnapshot.Inactive, state.snapshotFor(segment0))
     }
 
     @Test
@@ -141,8 +141,8 @@ class TutorialFlowSessionManagerImplTest {
             val job1 = launch { manager.observeSegment(segment1).collect(seg1Snapshots::add) }
 
             assertEquals(
-                TutorialSegmentSnapshot(
-                    activeStepIndex = 0,
+                TutorialSegmentSnapshot.Active(
+                    stepIndex = 0,
                     currentGlobalStep = 1,
                     totalSteps = 3,
                     canGoBack = false,
@@ -150,25 +150,18 @@ class TutorialFlowSessionManagerImplTest {
                 ),
                 seg0Snapshots.last(),
             )
-            assertEquals(
-                TutorialSegmentSnapshot(
-                    activeStepIndex = null,
-                    currentGlobalStep = 1,
-                    totalSteps = 3,
-                    canGoBack = false,
-                    isFinalStep = false,
-                ),
-                seg1Snapshots.last(),
-            )
+            assertEquals(TutorialSegmentSnapshot.Inactive, seg1Snapshots.last())
 
             manager.next(segment0)
             manager.next(segment0)
-            assertNull(seg0Snapshots.last().activeStepIndex)
+            assertEquals(TutorialSegmentSnapshot.Exiting, seg0Snapshots.last())
+            assertEquals(TutorialSegmentSnapshot.Inactive, seg1Snapshots.last())
 
             manager.onExitAnimationFinished(segment0)
+            assertEquals(TutorialSegmentSnapshot.Inactive, seg0Snapshots.last())
             assertEquals(
-                TutorialSegmentSnapshot(
-                    activeStepIndex = 0,
+                TutorialSegmentSnapshot.Active(
+                    stepIndex = 0,
                     currentGlobalStep = 3,
                     totalSteps = 3,
                     canGoBack = true,
@@ -177,7 +170,7 @@ class TutorialFlowSessionManagerImplTest {
                 seg1Snapshots.last(),
             )
 
-            assertEquals(TutorialSegmentSnapshot(), manager.observeSegment(segment2).first())
+            assertEquals(TutorialSegmentSnapshot.Inactive, manager.observeSegment(segment2).first())
 
             job0.cancel()
             job1.cancel()

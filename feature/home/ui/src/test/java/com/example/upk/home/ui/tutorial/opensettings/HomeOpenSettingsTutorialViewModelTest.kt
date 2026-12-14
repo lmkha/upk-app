@@ -31,7 +31,7 @@ class HomeOpenSettingsTutorialViewModelTest {
     }
 
     @Test
-    fun `initial state starts inactive when snapshot activeStepIndex is null`() {
+    fun `initial state starts inactive when snapshot is Inactive`() {
         val viewModel = HomeOpenSettingsTutorialViewModel(flowController)
 
         val state = viewModel.uiState.value
@@ -48,8 +48,8 @@ class HomeOpenSettingsTutorialViewModelTest {
         val viewModel = HomeOpenSettingsTutorialViewModel(flowController)
 
         flowController.emitSnapshot(
-            TutorialSegmentSnapshot(
-                activeStepIndex = HomeOpenSettingsTutorialStep.OPEN_SETTINGS.ordinal,
+            TutorialSegmentSnapshot.Active(
+                stepIndex = HomeOpenSettingsTutorialStep.OPEN_SETTINGS.ordinal,
                 currentGlobalStep = 5,
                 totalSteps = 5,
                 canGoBack = true,
@@ -64,6 +64,28 @@ class HomeOpenSettingsTutorialViewModelTest {
 
         viewModel.onIntent(HomeOpenSettingsTutorialIntent.OpenSettingsClicked)
         assertEquals(listOf(HomeOpenSettingsTutorialSegment.id), flowController.nextIds)
+    }
+
+    @Test
+    fun `Exiting snapshot clears activeStep, progress, and flags`() {
+        flowController = FakeTutorialFlowController(
+            TutorialSegmentSnapshot.Active(
+                stepIndex = HomeOpenSettingsTutorialStep.OPEN_SETTINGS.ordinal,
+                currentGlobalStep = 5,
+                totalSteps = 5,
+                canGoBack = true,
+                isFinalStep = true,
+            ),
+        )
+        val viewModel = HomeOpenSettingsTutorialViewModel(flowController)
+
+        flowController.emitSnapshot(TutorialSegmentSnapshot.Exiting)
+
+        val state = viewModel.uiState.value
+        assertNull(state.activeStep)
+        assertNull(state.progress)
+        assertFalse(state.canGoBack)
+        assertFalse(state.isFinalStep)
     }
 
     @Test

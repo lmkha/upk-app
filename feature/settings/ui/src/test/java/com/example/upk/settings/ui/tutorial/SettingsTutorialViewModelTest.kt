@@ -33,7 +33,7 @@ class SettingsTutorialViewModelTest {
     }
 
     @Test
-    fun `initial state starts inactive when snapshot activeStepIndex is null`() {
+    fun `initial state starts inactive when snapshot is Inactive`() {
         val viewModel = SettingsTutorialViewModel(flowController)
 
         val state = viewModel.uiState.value
@@ -60,8 +60,8 @@ class SettingsTutorialViewModelTest {
         val viewModel = SettingsTutorialViewModel(flowController)
 
         flowController.emitSnapshot(
-            TutorialSegmentSnapshot(
-                activeStepIndex = SettingsTutorialStep.SELECT_LIGHT.ordinal,
+            TutorialSegmentSnapshot.Active(
+                stepIndex = SettingsTutorialStep.SELECT_LIGHT.ordinal,
                 currentGlobalStep = 2,
                 totalSteps = 5,
                 canGoBack = true,
@@ -76,8 +76,8 @@ class SettingsTutorialViewModelTest {
         assertEquals(ThemeMode.DARK, state.sampleState.themeMode)
 
         flowController.emitSnapshot(
-            TutorialSegmentSnapshot(
-                activeStepIndex = SettingsTutorialStep.TAP_BACK.ordinal,
+            TutorialSegmentSnapshot.Active(
+                stepIndex = SettingsTutorialStep.TAP_BACK.ordinal,
                 currentGlobalStep = 4,
                 totalSteps = 4,
                 canGoBack = true,
@@ -94,8 +94,8 @@ class SettingsTutorialViewModelTest {
     @Test
     fun `snapshot with identical activeStep preserves off-step preview theme`() {
         flowController = FakeTutorialFlowController(
-            TutorialSegmentSnapshot(
-                activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal,
+            TutorialSegmentSnapshot.Active(
+                stepIndex = SettingsTutorialStep.SELECT_DARK.ordinal,
                 currentGlobalStep = 1,
                 totalSteps = 4,
             ),
@@ -107,8 +107,8 @@ class SettingsTutorialViewModelTest {
         assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.sampleState.themeMode)
 
         flowController.emitSnapshot(
-            TutorialSegmentSnapshot(
-                activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal,
+            TutorialSegmentSnapshot.Active(
+                stepIndex = SettingsTutorialStep.SELECT_DARK.ordinal,
                 currentGlobalStep = 1,
                 totalSteps = 5,
                 canGoBack = true,
@@ -120,29 +120,33 @@ class SettingsTutorialViewModelTest {
     }
 
     @Test
-    fun `snapshot with null activeStepIndex preserves sampleState during exit animation`() {
+    fun `Exiting snapshot clears activeStep while preserving sampleState`() {
         flowController = FakeTutorialFlowController(
-            TutorialSegmentSnapshot(
-                activeStepIndex = SettingsTutorialStep.SELECT_SYSTEM.ordinal,
+            TutorialSegmentSnapshot.Active(
+                stepIndex = SettingsTutorialStep.SELECT_SYSTEM.ordinal,
                 currentGlobalStep = 3,
                 totalSteps = 4,
+                canGoBack = true,
+                isFinalStep = false,
             ),
         )
         val viewModel = SettingsTutorialViewModel(flowController)
         assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.sampleState.themeMode)
 
-        flowController.emitSnapshot(TutorialSegmentSnapshot(activeStepIndex = null))
+        flowController.emitSnapshot(TutorialSegmentSnapshot.Exiting)
 
         val state = viewModel.uiState.value
         assertNull(state.activeStep)
         assertNull(state.progress)
+        assertFalse(state.canGoBack)
+        assertFalse(state.isFinalStep)
         assertEquals(ThemeMode.LIGHT, state.sampleState.themeMode)
     }
 
     @Test
     fun `matching theme selection calls flowController next for each theme step`() {
         flowController = FakeTutorialFlowController(
-            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
+            TutorialSegmentSnapshot.Active(stepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
         )
         val viewModel = SettingsTutorialViewModel(flowController)
 
@@ -152,7 +156,7 @@ class SettingsTutorialViewModelTest {
         assertEquals(listOf(SettingsTutorialSegment.id), flowController.nextIds)
 
         flowController.emitSnapshot(
-            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_LIGHT.ordinal),
+            TutorialSegmentSnapshot.Active(stepIndex = SettingsTutorialStep.SELECT_LIGHT.ordinal),
         )
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.LIGHT)),
@@ -160,7 +164,7 @@ class SettingsTutorialViewModelTest {
         assertEquals(2, flowController.nextIds.size)
 
         flowController.emitSnapshot(
-            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_SYSTEM.ordinal),
+            TutorialSegmentSnapshot.Active(stepIndex = SettingsTutorialStep.SELECT_SYSTEM.ordinal),
         )
         viewModel.onIntent(
             SettingsTutorialIntent.SettingsAction(SettingsIntent.ThemeModeSelected(ThemeMode.SYSTEM)),
@@ -171,7 +175,7 @@ class SettingsTutorialViewModelTest {
     @Test
     fun `non-matching theme selection previews theme without advancing`() {
         flowController = FakeTutorialFlowController(
-            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
+            TutorialSegmentSnapshot.Active(stepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
         )
         val viewModel = SettingsTutorialViewModel(flowController)
 
@@ -190,13 +194,13 @@ class SettingsTutorialViewModelTest {
         assertTrue(flowController.nextIds.isEmpty())
 
         flowController.emitSnapshot(
-            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
+            TutorialSegmentSnapshot.Active(stepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
         )
         viewModel.onIntent(SettingsTutorialIntent.BackClicked)
         assertTrue(flowController.nextIds.isEmpty())
 
         flowController.emitSnapshot(
-            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.TAP_BACK.ordinal),
+            TutorialSegmentSnapshot.Active(stepIndex = SettingsTutorialStep.TAP_BACK.ordinal),
         )
         viewModel.onIntent(SettingsTutorialIntent.BackClicked)
         assertEquals(listOf(SettingsTutorialSegment.id), flowController.nextIds)
@@ -228,7 +232,7 @@ class SettingsTutorialViewModelTest {
         assertEquals(ThemeMode.SYSTEM, viewModel.uiState.value.sampleState.themeMode)
 
         flowController.emitSnapshot(
-            TutorialSegmentSnapshot(activeStepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
+            TutorialSegmentSnapshot.Active(stepIndex = SettingsTutorialStep.SELECT_DARK.ordinal),
         )
         viewModel.onIntent(SettingsTutorialIntent.SettingsAction(SettingsIntent.ErrorMessageDismissed))
         viewModel.onIntent(
