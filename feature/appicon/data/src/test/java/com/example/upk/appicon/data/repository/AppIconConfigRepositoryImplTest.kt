@@ -32,15 +32,19 @@ class AppIconConfigRepositoryImplTest {
     }
 
     @Test
-    fun `refreshAndGetDesiredIcon maps christmas and new_year values to domain variants`() = runBlocking {
+    fun `refreshAndGetDesiredIcon maps seasonal remote values to domain variants`() = runBlocking {
         remoteConfigProvider.stringValues["app_icon_variant"] = "christmas"
         val christmasResult = repository.refreshAndGetDesiredIcon()
 
-        remoteConfigProvider.stringValues["app_icon_variant"] = "new_year"
-        val newYearResult = repository.refreshAndGetDesiredIcon()
+        remoteConfigProvider.stringValues["app_icon_variant"] = "new_year_goat"
+        val newYearGoatResult = repository.refreshAndGetDesiredIcon()
+
+        remoteConfigProvider.stringValues["app_icon_variant"] = "new_year_sheep"
+        val newYearSheepResult = repository.refreshAndGetDesiredIcon()
 
         assertEquals(AppIconVariant.CHRISTMAS, christmasResult)
-        assertEquals(AppIconVariant.NEW_YEAR, newYearResult)
+        assertEquals(AppIconVariant.NEW_YEAR_GOAT, newYearGoatResult)
+        assertEquals(AppIconVariant.NEW_YEAR_SHEEP, newYearSheepResult)
     }
 
     @Test
@@ -58,11 +62,11 @@ class AppIconConfigRepositoryImplTest {
     @Test
     fun `refreshAndGetDesiredIcon still reads cached value when fetchAndActivate returns false`() = runBlocking {
         remoteConfigProvider.fetchResult = false
-        remoteConfigProvider.stringValues["app_icon_variant"] = "new_year"
+        remoteConfigProvider.stringValues["app_icon_variant"] = "new_year_goat"
 
         val result = repository.refreshAndGetDesiredIcon()
 
-        assertEquals(AppIconVariant.NEW_YEAR, result)
+        assertEquals(AppIconVariant.NEW_YEAR_GOAT, result)
     }
 
     @Test

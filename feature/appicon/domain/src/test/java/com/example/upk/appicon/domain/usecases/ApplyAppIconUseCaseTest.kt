@@ -37,14 +37,14 @@ class ApplyAppIconUseCaseTest {
 
     @Test
     fun `invoke reports unchanged when target matches active icon`() {
-        switcher.currentIcon = AppIconVariant.NEW_YEAR
+        switcher.currentIcon = AppIconVariant.NEW_YEAR_GOAT
 
-        val result = applyAppIcon(AppIconVariant.NEW_YEAR)
+        val result = applyAppIcon(AppIconVariant.NEW_YEAR_GOAT)
 
         assertEquals(
             AppIconSwitchResult(
-                previousVariant = AppIconVariant.NEW_YEAR,
-                activeVariant = AppIconVariant.NEW_YEAR,
+                previousVariant = AppIconVariant.NEW_YEAR_GOAT,
+                activeVariant = AppIconVariant.NEW_YEAR_GOAT,
                 changed = false,
             ),
             result,
@@ -53,9 +53,9 @@ class ApplyAppIconUseCaseTest {
 
     @Test
     fun `invoke delegates target variant to switcher exactly once`() {
-        applyAppIcon(AppIconVariant.NEW_YEAR)
+        applyAppIcon(AppIconVariant.NEW_YEAR_SHEEP)
 
         assertEquals(1, switcher.setActiveIconCallCount)
-        assertEquals(AppIconVariant.NEW_YEAR, switcher.lastRequestedVariant)
+        assertEquals(AppIconVariant.NEW_YEAR_SHEEP, switcher.lastRequestedVariant)
     }
 }
