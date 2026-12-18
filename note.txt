@@ -1,0 +1,36 @@
+Design an Apple Design Award / Material You quality Android app icon featuring ONLY a single stylized letter "K" — no other letters or words.
+
+Composition & Safe Zone:
+- Full-bleed 1:1 square background filling the entire canvas edge to edge.
+- No rounded corners, no outer border, no frame, no device mockup.
+- Center the stylized "K" mark inside the inner 58% circular safe zone with generous clean margin around it.
+
+Design & Craftsmanship:
+- Background: rich, silky dark-indigo to royal-violet radial mesh gradient (#160F30 at edges, #3B2878 toward center, with a very soft cyan-violet ambient glow behind the symbol).
+- Foreground: a bold, sculptural geometric letter "K" crafted from two interlocking precision-cut ribbons/shapes with smooth rounded terminals — pure crisp white on the vertical stem and lower leg, and a vibrant luminous cyan-to-lavender gradient (#38BDF8 to #C084FC) on the upper diagonal wing, with subtle realistic layering shadow where the strokes overlap.
+- Ultra-clean edges, premium fintech/modern tech aesthetic, crisp and iconic even at 48x48px. No clutter, no tiny details.
+Subtle frosted glass and soft studio specular lighting on the letter K.
+=========================================================
+Using the attached stylized "K" app icon as the exact base, keep the "K" logo 100% identical in shape, proportions, white frosted-glass vertical stem/lower leg, and luminous cyan-to-lavender upper diagonal wing. Do NOT alter or recolor the "K" itself.
+
+Dress the "K" up for Christmas in a charming, polished, high-craft icon style:
+- Composition & Safe Zone: Full-bleed 1:1 square canvas with NO rounded corners, NO outer border, NO frame. Keep the "K" plus all holiday decorations comfortably inside the inner 62% circular safe zone so nothing gets clipped by circular/squircle Android masks (slightly scale down the "K" by ~10% if needed so the hat fits comfortably inside the safe zone).
+- Hat & Accents: Place a cozy, softly shaded red velvet Santa hat with fluffy cream-white fur trim and a round pom-pom perched playfully on top of the left vertical stem of the "K", tilted slightly. Add a tiny neat sprig of green holly leaves with two glossy red berries pinned to the hat brim, and a light touch of crisp snow resting on the top edge of the upper cyan-purple wing.
+- Background: Keep a rich deep festive midnight-indigo to dark-crimson warm glow (#1C1033 blended with subtle cozy holiday red-gold ambient light behind the logo), accented with a few delicate snowflakes and tiny warm golden sparkles around the "K".
+- Crisp, premium, cohesive studio lighting matching the frosted-glass texture of the original "K", clean and readable at 48x48px, no watermark, no text.
+=========================================================
+Using the attached stylized "K" app icon as the exact base, keep the "K" logo 100% identical in shape, proportions, white frosted-glass vertical stem/lower leg, and luminous cyan-to-lavender upper diagonal wing. Do NOT alter or recolor the "K" itself.
+
+Dress the "K" up for Vietnamese Lunar New Year (Year of the Goat) in a charming, festive, polished illustration-meets-3D-icon style:
+- Composition & Safe Zone: Full-bleed 1:1 square canvas with NO rounded corners, NO outer border, NO frame. Slightly scale down the "K" by ~12% and center everything strictly inside the inner 62% circular safe zone so the ears and horns are never clipped by circular Android icon masks.
+- Festive Goat Costume: Place an adorable sleek, smooth velvety cream-white goat hood/cap snugly over the top of the "K" (smooth soft fur with a small neat tuft on top — NOT curly sheep wool). Add two slender, graceful ribbed golden-caramel goat horns curving gently backward and upward, two cute slender pointed-oval goat ears angling slightly outward with soft blush-pink inner ears, and a delicate traditional red-and-gold lucky knot bow with tiny tassels pinned near the right horn.
+- Background & Details: Warm celebratory cream-ivory to soft festive champagne gradient background (#FFF8EC to #F5E6CC) with a clean vibrant vermilion-red circular festive halo (#E53935) softly framing behind the "K", surrounded by 3–4 delicate red peach blossoms (hoa đào), a few floating pink petals, and crisp golden 4-point sparkles.
+- Ultra-clean edges, high contrast so the white-and-cyan-purple "K" pops vividly against the red halo, cute yet refined and legible at 48x48px, no watermark, no text or year numbers.
+=========================================================
+Using the attached stylized "K" app icon as the exact base, keep the "K" logo 100% identical in shape, proportions, white frosted-glass vertical stem/lower leg, and luminous cyan-to-lavender upper diagonal wing. Do NOT alter or recolor the "K" itself.
+
+Dress the "K" up for Lunar New Year (Year of the Sheep) in a charming, festive, polished illustration-meets-3D-icon style:
+- Composition & Safe Zone: Full-bleed 1:1 square canvas with NO rounded corners, NO outer border, NO frame. Slightly scale down the "K" by ~12% and center everything strictly inside the inner 62% circular safe zone so the ears and horns are never clipped by circular Android icon masks.
+- Festive Sheep Costume: Place an adorable fluffy, puffy cloud-like curly cream-white sheep wool hood/cap snugly over the top of the "K" with plush curly fleece texture. Add two cute tightly curled spiral golden ram horns framing the sides, two soft rounded drooping sheep ears with blush-pink inner ears, and a delicate traditional red-and-gold lucky knot bow with tiny tassels pinned near the right horn.
+- Background & Details: Warm celebratory cream-ivory to soft festive champagne gradient background (#FFF8EC to #F5E6CC) with a clean vibrant vermilion-red circular festive halo (#E53935) softly framing behind the "K", surrounded by 3–4 delicate red peach blossoms (hoa đào), a few floating pink petals, and crisp golden 4-point sparkles.
+- Ultra-clean edges, high contrast so the white-and-cyan-purple "K" pops vividly against the red halo, cute yet refined and legible at 48x48px, no watermark, no text or year numbers.
