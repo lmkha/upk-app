@@ -12,16 +12,17 @@ core/domain/              shared domain contracts
 core/ui/                  shared Compose components, including the interactive tutorial overlay kit
 core/analytics/           AnalyticsTracker contract and events, Firebase implementation, Hilt binding
 core/crashlytics/         CrashReporter contract, Firebase Crashlytics implementation, Hilt binding
+core/remoteconfig/        RemoteConfigProvider contract, Firebase Remote Config impl, Hilt binding
 feature/<name>/domain/    models, repository interfaces, use cases. Pure Kotlin, no Android deps in logic
 feature/<name>/data/      repository impls, local data sources (DataStore), DI module binding impls
 feature/<name>/ui/        Compose screens + ViewModels
 build-logic/              convention plugins (upk.android.application, upk.android.library, upk.protobuf, upk.secrets)
 gradle/libs.versions.toml version catalog; every dependency goes here, never a hardcoded version
-docs/                     developer guides for app features and cross-cutting flows (tutorial, networking/auth, analytics/crashlytics, environments/secrets)
+docs/                     developer guides for app features and cross-cutting flows (tutorial, dynamic-app-icon, networking/auth, analytics/crashlytics, environments/secrets)
 scripts/                  environment setup (use-env.sh, use-env.bat), repo maintenance (sync-agent-rules.sh)
 ```
 
-Current features: `auth`, `home`, `payment`, `settings`, `tutorial` (`tutorial` has `domain` and `data`; its reusable UI kit lives in `core/ui` and per-screen tutorials live in each feature's `ui` module). Package root is `com.example.upk`, module packages follow the path (e.g. `com.example.upk.settings.data`).
+Current features: `appicon`, `auth`, `home`, `payment`, `settings`, `tutorial` (`appicon` has `domain` and `data`, with its launcher switcher and lifecycle coordinator in `:app`; `tutorial` has `domain` and `data`, with its reusable UI kit in `core/ui` and per-screen tutorials in each feature's `ui` module). Package root is `com.example.upk`, module packages follow the path (e.g. `com.example.upk.settings.data`).
 
 ## Architecture rules
 
