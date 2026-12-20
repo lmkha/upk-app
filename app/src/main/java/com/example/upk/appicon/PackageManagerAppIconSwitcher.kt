@@ -1,6 +1,5 @@
 package com.example.upk.appicon
 
-import android.content.pm.PackageManager
 import com.example.upk.appicon.domain.models.AppIconVariant
 import com.example.upk.appicon.domain.repository.AppIconSwitcher
 import javax.inject.Inject
@@ -34,9 +33,9 @@ internal class PackageManagerAppIconSwitcher @Inject constructor(
 
     private fun isEffectivelyEnabled(variant: AppIconVariant): Boolean =
         when (componentStateGateway.getComponentEnabledSetting(variant.aliasClassName())) {
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> variant == AppIconVariant.DEFAULT
-            else -> false
+            ComponentState.ENABLED -> true
+            ComponentState.DEFAULT -> variant == AppIconVariant.DEFAULT
+            ComponentState.DISABLED -> false
         }
 
     internal companion object {

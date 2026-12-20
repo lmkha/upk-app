@@ -7,8 +7,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal enum class ComponentState {
+    DEFAULT,
+    ENABLED,
+    DISABLED,
+}
+
 internal interface ComponentStateGateway {
-    fun getComponentEnabledSetting(className: String): Int
+    fun getComponentEnabledSetting(className: String): ComponentState
 
     fun setComponentEnabled(className: String, enabled: Boolean)
 }
@@ -20,10 +26,12 @@ internal class PackageManagerComponentStateGateway @Inject constructor(
 
     private val packageManager: PackageManager = context.packageManager
 
-    override fun getComponentEnabledSetting(className: String): Int =
-        packageManager.getComponentEnabledSetting(
-            ComponentName(context.packageName, className),
-        )
+    override fun getComponentEnabledSetting(className: String): ComponentState =
+        when (packageManager.getComponentEnabledSetting(ComponentName(context.packageName, className))) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> ComponentState.ENABLED
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> ComponentState.DEFAULT
+            else -> ComponentState.DISABLED
+        }
 
     override fun setComponentEnabled(className: String, enabled: Boolean) {
         val state = if (enabled) {
