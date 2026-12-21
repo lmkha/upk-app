@@ -11,12 +11,12 @@ internal class PackageManagerAppIconSwitcher @Inject constructor(
 ) : AppIconSwitcher {
 
     override fun getActiveIcon(): AppIconVariant =
-        AppIconVariant.entries.firstOrNull(::isEffectivelyEnabled) ?: AppIconVariant.DEFAULT
+        AppIconVariant.entries.firstOrNull(::isAliasEnabled) ?: AppIconVariant.DEFAULT
 
     override fun setActiveIcon(variant: AppIconVariant): Boolean {
-        val targetAlreadyEnabled = isEffectivelyEnabled(variant)
+        val targetAlreadyEnabled = isAliasEnabled(variant)
         val othersToDisable = AppIconVariant.entries.filter {
-            it != variant && isEffectivelyEnabled(it)
+            it != variant && isAliasEnabled(it)
         }
 
         if (targetAlreadyEnabled && othersToDisable.isEmpty()) {
@@ -31,7 +31,7 @@ internal class PackageManagerAppIconSwitcher @Inject constructor(
         return true
     }
 
-    private fun isEffectivelyEnabled(variant: AppIconVariant): Boolean =
+    private fun isAliasEnabled(variant: AppIconVariant): Boolean =
         when (componentStateGateway.getComponentEnabledSetting(variant.aliasClassName())) {
             ComponentState.ENABLED -> true
             ComponentState.DEFAULT -> variant == AppIconVariant.DEFAULT
