@@ -41,14 +41,14 @@ internal class PackageManagerAppIconSwitcher @Inject constructor(
     internal companion object {
         const val ALIAS_DEFAULT = "com.example.upk.MainActivityDefault"
         const val ALIAS_CHRISTMAS = "com.example.upk.MainActivityChristmas"
-        const val ALIAS_NEW_YEAR_GOAT = "com.example.upk.MainActivityNewYearGoat"
-        const val ALIAS_NEW_YEAR_SHEEP = "com.example.upk.MainActivityNewYearSheep"
+        const val ALIAS_LUNAR_NEW_YEAR = "com.example.upk.MainActivityLunarNewYear"
+        const val ALIAS_LUNAR_NEW_YEAR_ALT = "com.example.upk.MainActivityLunarNewYearAlt"
 
         fun AppIconVariant.aliasClassName(): String = when (this) {
             AppIconVariant.DEFAULT -> ALIAS_DEFAULT
             AppIconVariant.CHRISTMAS -> ALIAS_CHRISTMAS
-            AppIconVariant.NEW_YEAR_GOAT -> ALIAS_NEW_YEAR_GOAT
-            AppIconVariant.NEW_YEAR_SHEEP -> ALIAS_NEW_YEAR_SHEEP
+            AppIconVariant.LUNAR_NEW_YEAR -> ALIAS_LUNAR_NEW_YEAR
+            AppIconVariant.LUNAR_NEW_YEAR_ALT -> ALIAS_LUNAR_NEW_YEAR_ALT
         }
     }
 }

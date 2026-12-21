@@ -36,15 +36,15 @@ class AppIconConfigRepositoryImplTest {
         remoteConfigProvider.stringValues["app_icon_variant"] = "christmas"
         val christmasResult = repository.refreshAndGetDesiredIcon()
 
-        remoteConfigProvider.stringValues["app_icon_variant"] = "new_year_goat"
-        val newYearGoatResult = repository.refreshAndGetDesiredIcon()
+        remoteConfigProvider.stringValues["app_icon_variant"] = "lunar_new_year"
+        val lunarNewYearResult = repository.refreshAndGetDesiredIcon()
 
-        remoteConfigProvider.stringValues["app_icon_variant"] = "new_year_sheep"
-        val newYearSheepResult = repository.refreshAndGetDesiredIcon()
+        remoteConfigProvider.stringValues["app_icon_variant"] = "lunar_new_year_alt"
+        val lunarNewYearAltResult = repository.refreshAndGetDesiredIcon()
 
         assertEquals(AppIconVariant.CHRISTMAS, christmasResult)
-        assertEquals(AppIconVariant.NEW_YEAR_GOAT, newYearGoatResult)
-        assertEquals(AppIconVariant.NEW_YEAR_SHEEP, newYearSheepResult)
+        assertEquals(AppIconVariant.LUNAR_NEW_YEAR, lunarNewYearResult)
+        assertEquals(AppIconVariant.LUNAR_NEW_YEAR_ALT, lunarNewYearAltResult)
     }
 
     @Test
@@ -62,11 +62,11 @@ class AppIconConfigRepositoryImplTest {
     @Test
     fun `refreshAndGetDesiredIcon still reads cached value when fetchAndActivate returns false`() = runBlocking {
         remoteConfigProvider.fetchResult = false
-        remoteConfigProvider.stringValues["app_icon_variant"] = "new_year_goat"
+        remoteConfigProvider.stringValues["app_icon_variant"] = "lunar_new_year"
 
         val result = repository.refreshAndGetDesiredIcon()
 
-        assertEquals(AppIconVariant.NEW_YEAR_GOAT, result)
+        assertEquals(AppIconVariant.LUNAR_NEW_YEAR, result)
     }
 
     @Test
