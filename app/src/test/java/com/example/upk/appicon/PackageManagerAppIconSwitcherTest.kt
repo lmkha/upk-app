@@ -2,8 +2,8 @@ package com.example.upk.appicon
 
 import com.example.upk.appicon.PackageManagerAppIconSwitcher.Companion.ALIAS_CHRISTMAS
 import com.example.upk.appicon.PackageManagerAppIconSwitcher.Companion.ALIAS_DEFAULT
-import com.example.upk.appicon.PackageManagerAppIconSwitcher.Companion.ALIAS_NEW_YEAR_GOAT
-import com.example.upk.appicon.PackageManagerAppIconSwitcher.Companion.ALIAS_NEW_YEAR_SHEEP
+import com.example.upk.appicon.PackageManagerAppIconSwitcher.Companion.ALIAS_LUNAR_NEW_YEAR
+import com.example.upk.appicon.PackageManagerAppIconSwitcher.Companion.ALIAS_LUNAR_NEW_YEAR_ALT
 import com.example.upk.appicon.domain.models.AppIconVariant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,8 +42,8 @@ class PackageManagerAppIconSwitcherTest {
         val gateway = FakeComponentStateGateway().apply {
             setInitialState(ALIAS_DEFAULT, ComponentState.DISABLED)
             setInitialState(ALIAS_CHRISTMAS, ComponentState.DISABLED)
-            setInitialState(ALIAS_NEW_YEAR_GOAT, ComponentState.DISABLED)
-            setInitialState(ALIAS_NEW_YEAR_SHEEP, ComponentState.DISABLED)
+            setInitialState(ALIAS_LUNAR_NEW_YEAR, ComponentState.DISABLED)
+            setInitialState(ALIAS_LUNAR_NEW_YEAR_ALT, ComponentState.DISABLED)
         }
         val switcher = PackageManagerAppIconSwitcher(gateway)
 
@@ -76,21 +76,21 @@ class PackageManagerAppIconSwitcherTest {
     fun `switches between seasonal variants enabling target first`() {
         val gateway = FakeComponentStateGateway().apply {
             setInitialState(ALIAS_DEFAULT, ComponentState.DISABLED)
-            setInitialState(ALIAS_NEW_YEAR_GOAT, ComponentState.ENABLED)
+            setInitialState(ALIAS_LUNAR_NEW_YEAR, ComponentState.ENABLED)
         }
         val switcher = PackageManagerAppIconSwitcher(gateway)
 
-        val changed = switcher.setActiveIcon(AppIconVariant.NEW_YEAR_SHEEP)
+        val changed = switcher.setActiveIcon(AppIconVariant.LUNAR_NEW_YEAR_ALT)
 
         assertTrue(changed)
         assertEquals(
             listOf(
-                ALIAS_NEW_YEAR_SHEEP to true,
-                ALIAS_NEW_YEAR_GOAT to false,
+                ALIAS_LUNAR_NEW_YEAR_ALT to true,
+                ALIAS_LUNAR_NEW_YEAR to false,
             ),
             gateway.setCalls,
         )
-        assertEquals(AppIconVariant.NEW_YEAR_SHEEP, switcher.getActiveIcon())
+        assertEquals(AppIconVariant.LUNAR_NEW_YEAR_ALT, switcher.getActiveIcon())
     }
 
     @Test

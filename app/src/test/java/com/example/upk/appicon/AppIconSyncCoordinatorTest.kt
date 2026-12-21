@@ -90,12 +90,12 @@ class AppIconSyncCoordinatorTest {
 
         coordinator.onStart(owner)
         repository.refreshGate = null
-        repository.desiredIcon = AppIconVariant.NEW_YEAR_GOAT
+        repository.desiredIcon = AppIconVariant.LUNAR_NEW_YEAR
         coordinator.onStart(owner)
         coordinator.onStop(owner)
 
         assertEquals(2, repository.refreshCallCount)
-        assertEquals(AppIconVariant.NEW_YEAR_GOAT, switcher.currentIcon)
+        assertEquals(AppIconVariant.LUNAR_NEW_YEAR, switcher.currentIcon)
         assertEquals(emptyList<Throwable>(), crashReporter.recordedExceptions)
     }
 
@@ -235,7 +235,7 @@ class AppIconSyncCoordinatorTest {
         runTest(UnconfinedTestDispatcher()) {
             val error = SecurityException("cannot toggle component")
             val repository = FakeAppIconConfigRepository().apply {
-                desiredIcon = AppIconVariant.NEW_YEAR_SHEEP
+                desiredIcon = AppIconVariant.LUNAR_NEW_YEAR_ALT
             }
             val switcher = FakeAppIconSwitcher().apply {
                 setActiveIconError = error
@@ -262,10 +262,10 @@ class AppIconSyncCoordinatorTest {
             switcher.setActiveIconError = null
             coordinator.onStop(owner)
 
-            assertEquals(AppIconVariant.NEW_YEAR_SHEEP, switcher.currentIcon)
+            assertEquals(AppIconVariant.LUNAR_NEW_YEAR_ALT, switcher.currentIcon)
             assertEquals(1, analyticsTracker.logEventCallCount)
             assertEquals(
-                mapOf(AppIconSyncCoordinator.KEY_APP_ICON_VARIANT to "new_year_sheep"),
+                mapOf(AppIconSyncCoordinator.KEY_APP_ICON_VARIANT to "lunar_new_year_alt"),
                 crashReporter.customKeys,
             )
         }

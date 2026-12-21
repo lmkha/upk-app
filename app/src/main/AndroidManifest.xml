@@ -48,12 +48,12 @@
         </activity-alias>
 
         <activity-alias
-            android:name="com.example.upk.MainActivityNewYearGoat"
+            android:name="com.example.upk.MainActivityLunarNewYear"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_new_year_goat"
+            android:icon="@mipmap/ic_launcher_lunar_new_year"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_new_year_goat_round"
+            android:roundIcon="@mipmap/ic_launcher_lunar_new_year_round"
             android:targetActivity="com.example.upk.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -62,12 +62,12 @@
         </activity-alias>
 
         <activity-alias
-            android:name="com.example.upk.MainActivityNewYearSheep"
+            android:name="com.example.upk.MainActivityLunarNewYearAlt"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_new_year_sheep"
+            android:icon="@mipmap/ic_launcher_lunar_new_year_alt"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_new_year_sheep_round"
+            android:roundIcon="@mipmap/ic_launcher_lunar_new_year_alt_round"
             android:targetActivity="com.example.upk.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
