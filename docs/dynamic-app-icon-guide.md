@@ -53,8 +53,8 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | `AppIconVariant.DEFAULT` | `default` | `com.example.upk.MainActivityDefault` | `true` | `@mipmap/ic_launcher`, `@mipmap/ic_launcher_round` |
 | `AppIconVariant.CHRISTMAS` | `christmas` | `com.example.upk.MainActivityChristmas` | `false` | `@mipmap/ic_launcher_christmas`, `@mipmap/ic_launcher_christmas_round` |
-| `AppIconVariant.NEW_YEAR_GOAT` | `new_year_goat` | `com.example.upk.MainActivityNewYearGoat` | `false` | `@mipmap/ic_launcher_new_year_goat`, `@mipmap/ic_launcher_new_year_goat_round` |
-| `AppIconVariant.NEW_YEAR_SHEEP` | `new_year_sheep` | `com.example.upk.MainActivityNewYearSheep` | `false` | `@mipmap/ic_launcher_new_year_sheep`, `@mipmap/ic_launcher_new_year_sheep_round` |
+| `AppIconVariant.LUNAR_NEW_YEAR` | `lunar_new_year` | `com.example.upk.MainActivityLunarNewYear` | `false` | `@mipmap/ic_launcher_lunar_new_year`, `@mipmap/ic_launcher_lunar_new_year_round` |
+| `AppIconVariant.LUNAR_NEW_YEAR_ALT` | `lunar_new_year_alt` | `com.example.upk.MainActivityLunarNewYearAlt` | `false` | `@mipmap/ic_launcher_lunar_new_year_alt`, `@mipmap/ic_launcher_lunar_new_year_alt_round` |
 
 ### Key Invariants
 
@@ -74,15 +74,25 @@ flowchart LR
   - Debuggable builds: `60` seconds.
   - Release builds: `3600` seconds.
 - **Fallback behavior**: Unknown, blank, or static values resolve to `AppIconVariant.DEFAULT` via `AppIconVariant.fromRemoteValue`.
-- **Condition priority (first match wins)**: Firebase evaluates conditions from top to bottom. Place regional overrides (for example, `new_year_goat` targeting selected countries) **above** global fallbacks (`new_year_sheep`).
+- **Condition priority (first match wins)**: Firebase evaluates conditions from top to bottom. Place regional overrides (for example, `lunar_new_year` targeting Vietnam) **above** global fallbacks (`lunar_new_year_alt`).
 - **Time zones**: Use **Device time zone** for date/time windows spanning multiple regions so campaigns start and end on local dates.
 - **Pause or rollback**:
   - To temporarily pause a campaign without losing its rule, open `app_icon_variant` → remove the condition via the `×` button (this detaches it from the parameter while keeping the condition in the **Conditions** tab) → **Save** → **Publish changes**.
   - To undo a bad publish immediately, restore a previous version from Remote Config **Change history**.
 
+### Reusing Seasonal Slots Across Years
+
+`lunar_new_year` and `lunar_new_year_alt` are fixed, reusable slots so the app does not add, rename, or delete `<activity-alias>` entries each zodiac year.
+
+1. **After a campaign ends**: Set `app_icon_variant` back to `default` (or let the date/time condition expire) so devices return to `MainActivityDefault`.
+2. **Before next year's campaign (2-4 weeks ahead)**: Overwrite the `.webp` assets in `ic_launcher_lunar_new_year*` (and `ic_launcher_lunar_new_year_alt*` only in the 3 zodiac years where Vietnam differs from global: Cat/Rabbit, Buffalo/Ox, Goat/Sheep) and release `vX.Y.Z`. No Kotlin, manifest, or unit-test changes are required.
+3. **Gate the Remote Config condition by app version**: Combine `App version >= X.Y.Z` with the campaign's `Date/Time` window (Device time zone) when targeting `lunar_new_year` or `lunar_new_year_alt`. Clients still on older app versions (bundling the previous year's artwork) do not match the condition and remain on `default`.
+
 ---
 
 ## 5. Adding a New Seasonal Variant
+
+Annual artwork updates reuse an existing slot (see Section 4). Use this checklist only when introducing a new permanent seasonal slot:
 
 1. Generate Adaptive Icon `.webp` assets in `app/src/main/res/` (remove any generated `*-playstore.png` files and do not set `<monochrome>` to opaque artwork).
 2. Add the enum entry in `AppIconVariant` (`:feature:appicon:domain`) and update `AppIconVariantTest`.
