@@ -11,12 +11,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.upk.core.ui.brand.LocalBrandIconVariant
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.ui.app.App
 import com.example.upk.ui.app.AppViewModel
@@ -61,10 +63,14 @@ class MainActivity : ComponentActivity() {
             }
 
             UPKTheme(darkTheme = darkTheme) {
-                App(
-                    modifier = Modifier.fillMaxSize(),
-                    onIntent = appViewModel::onIntent,
-                )
+                CompositionLocalProvider(
+                    LocalBrandIconVariant provides uiState.brandIconVariant,
+                ) {
+                    App(
+                        modifier = Modifier.fillMaxSize(),
+                        onIntent = appViewModel::onIntent,
+                    )
+                }
             }
         }
     }

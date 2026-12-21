@@ -1,8 +1,10 @@
 package com.example.upk.di
 
+import com.example.upk.appicon.AppIconSyncCoordinator
 import com.example.upk.appicon.ComponentStateGateway
 import com.example.upk.appicon.PackageManagerAppIconSwitcher
 import com.example.upk.appicon.PackageManagerComponentStateGateway
+import com.example.upk.appicon.domain.repository.AppIconStateRepository
 import com.example.upk.appicon.domain.repository.AppIconSwitcher
 import dagger.Binds
 import dagger.Module
@@ -25,4 +27,10 @@ internal abstract class AppIconModule {
     abstract fun bindAppIconSwitcher(
         implementation: PackageManagerAppIconSwitcher,
     ): AppIconSwitcher
+
+    @Binds
+    @Singleton
+    abstract fun bindAppIconStateRepository(
+        implementation: AppIconSyncCoordinator,
+    ): AppIconStateRepository
 }

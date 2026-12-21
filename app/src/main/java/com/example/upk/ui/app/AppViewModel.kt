@@ -2,7 +2,9 @@ package com.example.upk.ui.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.upk.appicon.domain.usecases.ObserveAppIconUseCase
 import com.example.upk.core.analytics.AnalyticsTracker
+import com.example.upk.core.ui.brand.BrandIconVariant
 import com.example.upk.settings.domain.models.ThemeMode
 import com.example.upk.settings.domain.usecases.GetThemeModeUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,12 +24,14 @@ sealed interface AppIntent {
 
 data class AppUiState(
     val themeMode: ThemeMode? = null,
+    val brandIconVariant: BrandIconVariant = BrandIconVariant.DEFAULT,
 )
 
 @HiltViewModel
 class AppViewModel @Inject constructor(
     private val analyticsTracker: AnalyticsTracker,
     private val getThemeModeUseCase: GetThemeModeUseCase,
+    private val observeAppIconUseCase: ObserveAppIconUseCase,
 ) : ViewModel() {
 
     private var lastLoggedScreenName: String? = null
@@ -37,6 +41,7 @@ class AppViewModel @Inject constructor(
 
     init {
         observeThemeMode()
+        observeAppIcon()
     }
 
     fun onIntent(intent: AppIntent) {
@@ -57,6 +62,23 @@ class AppViewModel @Inject constructor(
                 .collect { themeMode ->
                     _uiState.update {
                         it.copy(themeMode = themeMode)
+                    }
+                }
+        }
+    }
+
+    private fun observeAppIcon() {
+        viewModelScope.launch {
+            observeAppIconUseCase()
+                .distinctUntilChanged()
+                .catch {
+                    _uiState.update {
+                        it.copy(brandIconVariant = BrandIconVariant.DEFAULT)
+                    }
+                }
+                .collect { variant ->
+                    _uiState.update {
+                        it.copy(brandIconVariant = variant.toBrandIconVariant())
                     }
                 }
         }
