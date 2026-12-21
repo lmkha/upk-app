@@ -23,6 +23,7 @@ Arguments: `<feature> <field_name> <type>` (e.g. `settings notifications_enabled
    - Use case tests.
 9. Run `./gradlew :feature:<feature>:data:testDebugUnitTest :feature:<feature>:domain:testDebugUnitTest :feature:<feature>:ui:testDebugUnitTest`.
 10. Finish with the file list and:
+
     ```bash
     git add feature/<feature>
     git commit -m "feat(<feature>): persist <field_name>"

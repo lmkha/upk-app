@@ -35,10 +35,12 @@ flowchart LR
 ```
 
 - **Local setup:** Place the owner-provided `secrets/` folder (git-ignored) at the repository root, then run:
+
   ```bash
   scripts/use-env.sh dev      # macOS / Linux
   scripts\use-env.bat dev     # Windows
   ```
+
   Sync Gradle in Android Studio after switching environments.
 - **Single source of `ENVIRONMENT`:** Files inside `secrets/<env>/secrets.properties` (and GitHub's `SECRETS_PROPERTIES` secret) must **not** define `ENVIRONMENT`. Both `scripts/use-env.*` and `.github/scripts/write-env-files.sh` inject `ENVIRONMENT=<env>` at the top and fail if the key already exists.
 - **`local.properties`:** Reserved for Android Studio (`sdk.dir`); never store project config or secrets there.
@@ -52,13 +54,16 @@ The `upk.secrets` convention plugin (`build-logic/src/main/kotlin/upk.secrets.gr
 ### Consuming a Secret in a Module (2 Steps)
 
 1. Apply `alias(libs.plugins.upk.secrets)` in the module's `build.gradle.kts` (example: `:core:data`):
+
    ```kotlin
    plugins {
        alias(libs.plugins.upk.android.library)
        alias(libs.plugins.upk.secrets)
    }
    ```
+
 2. Read the generated field directly from that module's `BuildConfig`:
+
    ```kotlin
    import com.example.upk.core.data.BuildConfig
 
@@ -67,6 +72,7 @@ The `upk.secrets` convention plugin (`build-logic/src/main/kotlin/upk.secrets.gr
    ```
 
 ### Adding a New Per-Environment Key
+
 1. Add the key to `secrets/dev/secrets.properties`, `secrets/staging/secrets.properties`, and `secrets/prod/secrets.properties`.
 2. Add the same key to the `SECRETS_PROPERTIES` secret in all three GitHub Environments (`develop`, `staging`, `production`).
 3. Re-run `scripts/use-env.sh <env>` (or `.bat`) locally and sync Gradle.

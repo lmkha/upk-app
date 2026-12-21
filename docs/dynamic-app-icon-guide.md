@@ -116,8 +116,8 @@ flowchart LR
 1. Launch the app (`UPK Dev`) for a few seconds so Remote Config fetches, then press **Home** to trigger `onStop`.
 2. Verify which alias is enabled via `adb`:
 
-```bash
-adb shell dumpsys package com.example.upk.dev | grep -A 3 MainActivity
-```
+   ```bash
+   adb shell dumpsys package com.example.upk.dev | grep -A 3 MainActivity
+   ```
 
 3. Verify release builds (`isShrinkResources = true`) keep all alias mipmap resources (they are directly referenced in `AndroidManifest.xml`).

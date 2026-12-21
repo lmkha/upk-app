@@ -81,6 +81,7 @@ Release builds automatically upload Crashlytics mapping files (guarded by `valid
 ## 5. Common Tasks
 
 ### Track a New Navigation Screen
+
 Add a branch in `app/src/main/java/com/example/upk/ui/navigation/NavigationAnalytics.kt`:
 
 ```kotlin
@@ -93,27 +94,29 @@ internal fun NavDestination.toAnalyticsScreenName(): String? = when {
 ```
 
 ### Add & Log an Analytics Event
+
 1. Define the event (either in `AppAnalyticsEvent` for shared events, or a feature-local `sealed interface XxxAnalyticsEvent : AnalyticsEvent`):
 
-```kotlin
-data class ThemeChanged(
-    val theme: String,
-) : AppAnalyticsEvent {
-    override val name: String = "theme_changed"
-    override val params: Map<String, Any> = mapOf(
-        "theme" to theme,
-    )
-}
-```
+   ```kotlin
+   data class ThemeChanged(
+       val theme: String,
+   ) : AppAnalyticsEvent {
+       override val name: String = "theme_changed"
+       override val params: Map<String, Any> = mapOf(
+           "theme" to theme,
+       )
+   }
+   ```
 
 2. Inject `AnalyticsTracker` in the ViewModel and call `logEvent(...)` after the action succeeds:
 
-```kotlin
-updateThemeModeUseCase(themeMode)
-analyticsTracker.logEvent(AppAnalyticsEvent.ThemeChanged(theme = themeMode.name))
-```
+   ```kotlin
+   updateThemeModeUseCase(themeMode)
+   analyticsTracker.logEvent(AppAnalyticsEvent.ThemeChanged(theme = themeMode.name))
+   ```
 
 ### Record a Non-Fatal Exception
+
 Inject `CrashReporter` and log context before recording the exception:
 
 ```kotlin

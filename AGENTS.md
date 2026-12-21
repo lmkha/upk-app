@@ -40,6 +40,7 @@ Current features: `appicon`, `auth`, `home`, `payment`, `settings`, `tutorial` (
 - Kotlin official style. Trailing commas in multi-line parameter lists.
 - No wildcard imports.
 - Do not add a dependency without adding it to `gradle/libs.versions.toml` first.
+- Markdown files (`docs/`, `README.md`, `AGENTS.md`, rules, skills) must pass `markdownlint` with zero warnings (see `.claude/rules/markdown.md`).
 
 ## Testing rules
 
@@ -130,4 +131,5 @@ Path-scoped rules in `.claude/rules/` and `.agents/rules/` (Claude Code and Anti
 | `testing.md` | `**/src/test/**`, `**/src/androidTest/**` |
 | `gradle.md` | `*.gradle.kts`, `libs.versions.toml`, `build-logic/` |
 | `proto.md` | `**/*.proto` |
+| `markdown.md` | `**/*.md` |
 | `security.md` | always |

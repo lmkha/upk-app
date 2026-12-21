@@ -16,6 +16,7 @@ Input: a description, a stack trace or a failing scenario.
 4. Make the smallest production change that makes it pass. Do not refactor unrelated code in the same change.
 5. Run the whole module's tests, plus the ui module's tests if a domain/data interface changed.
 6. Finish with: root cause in one or two sentences, the file list, and:
+
    ```bash
    git add <files>
    git commit -m "fix(<feature>): <what was wrong, imperative>"
