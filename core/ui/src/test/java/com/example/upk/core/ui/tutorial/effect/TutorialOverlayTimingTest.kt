@@ -2,6 +2,8 @@ package com.example.upk.core.ui.tutorial.effect
 
 import com.example.upk.core.ui.tutorial.model.TutorialMotionSpec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TutorialOverlayTimingTest {
@@ -65,5 +67,47 @@ class TutorialOverlayTimingTest {
     @Test(expected = IllegalArgumentException::class)
     fun `negative enter duration throws IllegalArgumentException`() {
         TutorialMotionSpec(enterDurationMs = -1)
+    }
+
+    // ---------- Transition snap policy ----------
+
+    @Test
+    fun `snaps on initial placement regardless of reveal progress or duration`() {
+        val shouldSnap = shouldSnapOverlayTransition(
+            isInitialPlacement = true,
+            revealProgress = 1f,
+            durationMs = 300,
+        )
+
+        assertTrue(shouldSnap)
+    }
+
+    @Test
+    fun `snaps when overlay is not yet revealed or duration is non-positive`() {
+        assertTrue(
+            shouldSnapOverlayTransition(
+                isInitialPlacement = false,
+                revealProgress = 0f,
+                durationMs = 300,
+            ),
+        )
+        assertTrue(
+            shouldSnapOverlayTransition(
+                isInitialPlacement = false,
+                revealProgress = 1f,
+                durationMs = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun `animates between steps once revealed with positive duration`() {
+        val shouldSnap = shouldSnapOverlayTransition(
+            isInitialPlacement = false,
+            revealProgress = 1f,
+            durationMs = 300,
+        )
+
+        assertFalse(shouldSnap)
     }
 }

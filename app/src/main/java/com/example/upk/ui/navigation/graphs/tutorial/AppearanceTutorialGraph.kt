@@ -15,6 +15,7 @@ internal fun NavGraphBuilder.appearanceTutorialGraph(
         navController = navController,
         flow = SettingsTutorialFlows.Appearance,
         graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+        enterTransitionDurationMs = 0,
     ) {
         segment(
             route = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,

@@ -6,7 +6,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import com.example.upk.core.ui.tutorial.TutorialOverlay
 import com.example.upk.core.ui.tutorial.component.TapHintIndicator
 import com.example.upk.core.ui.tutorial.model.TutorialOverlayConfig
@@ -45,9 +44,8 @@ interface TutorialTapHintEffect {
             TapHintIndicator(
                 center = targetRect.center,
                 accentColor = accentColor ?: MaterialTheme.colorScheme.tertiary,
-                modifier = modifier.graphicsLayer {
-                    alpha = resolveStaggeredRevealAlpha(revealProgress(), startFraction)
-                },
+                modifier = modifier,
+                alpha = { resolveStaggeredRevealAlpha(revealProgress(), startFraction) },
             )
         }
     }
