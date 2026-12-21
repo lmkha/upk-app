@@ -15,12 +15,16 @@ description: Review the working tree, run the affected tests, and produce (or, i
    - Body only when the why is not obvious; wrap at 72.
    - No AI attribution trailers (`Co-Authored-By`, `Generated with`, etc.), even if the tool suggests one.
 5. Output, per commit, the exact commands:
+
    ```bash
    git add <files>
    git commit -m "<message>"
    ```
+
    Never commit on `main`. When the current branch is `main`, put the command that creates a branch before them, named as the Git conventions in `AGENTS.md` describe:
+
    ```bash
    git switch -c <type>/<short-description>
    ```
+
 6. Execute them only if the user said to commit; otherwise stop at the commands. Never `git push` unless explicitly asked.

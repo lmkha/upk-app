@@ -108,6 +108,7 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
@@ -152,6 +153,8 @@ dependencies {
     implementation(project(":feature:settings:data"))
     implementation(project(":feature:tutorial:domain"))
     implementation(project(":feature:tutorial:data"))
+    implementation(project(":feature:appicon:domain"))
+    implementation(project(":feature:appicon:data"))
 }
 
 kotlin {

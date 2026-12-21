@@ -35,6 +35,7 @@ flowchart LR
 | `@UnauthenticatedRetrofit` (`@UnauthenticatedOkHttpClient`) | `AcceptLanguageInterceptor` only | Public endpoints and auth endpoints (`AuthApi` login/refresh) |
 
 ### Why two stacks?
+
 1. **Prevents circular DI:** `TokenAuthenticator` depends on `TokenProvider` (`TokenProviderImpl`), which depends on `AuthRemoteDataSource` → `AuthApi`. Binding `AuthApi` to `@UnauthenticatedRetrofit` breaks the cycle.
 2. **Prevents 401 refresh loops:** A failed token refresh returns `401` and must **not** trigger `TokenAuthenticator` again.
 
@@ -101,6 +102,7 @@ Both `@AuthenticatedOkHttpClient` and `@UnauthenticatedOkHttpClient` install `Ac
 ## 6. Adding a New Remote Endpoint (3 Steps)
 
 ### Step 1: Define the Retrofit API returning `Response<ResponseBody>`
+
 `RemoteDataSource` decodes the JSON envelope itself, so Retrofit service methods return `Response<ResponseBody>`:
 
 ```kotlin

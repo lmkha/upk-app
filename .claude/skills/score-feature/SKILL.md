@@ -35,10 +35,12 @@ Score each of the **7 weighted dimensions** out of 10 and compute the weighted t
 6. **Developer Experience (DX), Maintainability & Docs (10%)**: Amount of boilerplate per new unit of work, API/DSL ergonomics, previews, sync across code, `docs/`, `.claude/rules/`, and `.claude/skills/`.
 7. **Observability, Performance & Security (5%)**: Analytics completeness, non-fatal crash/error reporting (`CrashReporter`), recomposition/memory/animation overhead, no sensitive data leaks.
 
-**Mandatory Stress-test analysis:**
+#### Mandatory stress-test analysis
+
 Assume the feature must scale 3–5x with the **3 hardest realistic scenarios** for that domain (for example: for `tutorial`, a flow spanning 3–4 modules, shared cross-screen state, and dynamic conditional steps/segments; for `auth`, adding a new auth method, concurrent token refresh, and forced logout; for `payment`, adding a new gateway, offline retry, and idempotency; for `settings`, adding 10 synced preferences, proto migration, and runtime locale/theme switching). Pinpoint exact files/symbols where friction, boilerplate, or bugs appear.
 
-**Required output sections (Full mode):**
+#### Required output sections (Full mode)
+
 1. **Scoreboard table**: Criterion | Weight | Score (/10) | Concise rationale, plus the **Weighted overall score (/10)**.
 2. **Standout strengths**: Design decisions worth preserving (with file/symbol citations).
 3. **Stress-test analysis**: What breaks or degrades at 3–5x scale across the 3 scenarios.
@@ -59,7 +61,8 @@ Score **6 equal-weight dimensions** out of 10 and report their average:
 5. **UX / A11y / i18n**
 6. **DX & Maintainability** (boilerplate, onboarding ergonomics)
 
-**Required output sections (Quick mode):**
+#### Required output sections (Quick mode)
+
 1. **Scoreboard table + Average overall score (/10)**.
 2. **(a) Strengths**: What is done well (with file/symbol citations).
 3. **(b) Biggest bottlenecks at 5x scale**: Concrete pain points and risks.

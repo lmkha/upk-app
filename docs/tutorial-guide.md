@@ -147,12 +147,14 @@ object SettingsTutorialFlows {
 ## 4. Adding a Tutorial Segment & Flow (5 Steps)
 
 ### Step 1: Define the flow (owning feature or `:app`)
+
 Declare a `TutorialFlow(key = "...", version = 1)` constant in the owning feature (`:feature:<name>:ui/tutorial/<Feature>TutorialFlows.kt` if auto-launched, or directly inside `<Flow>TutorialGraph.kt` in `:app` otherwise) — never modify `:feature:tutorial:domain` when adding a new flow.
 
 - A feature `ui` module that provides a tutorial segment only needs `implementation(project(":core:ui"))` (which re-exports `:core:domain` and `TutorialFlowController`).
 - Add `implementation(project(":feature:tutorial:domain"))` **only** if that feature's production screen observes `ObserveTutorialCompletedUseCase` for auto-launch (for example, `:feature:settings:ui` observes auto-launch, while `:feature:home:ui` has no `:feature:tutorial:domain` dependency).
 
 ### Step 2: Define target keys in `:feature:<name>:ui`
+
 Each screen defines its own target enum implementing `TutorialTargetKey`:
 
 ```kotlin
@@ -163,6 +165,7 @@ internal enum class PlayerTutorialTarget : TutorialTargetKey {
 ```
 
 ### Step 3: Tag components in stateless `XxxContent`
+
 Attach `Modifier.tutorialTarget(...)` **after** outer `.padding(...)` so the spotlight measures the control itself, not its surrounding margin:
 
 ```kotlin
@@ -178,220 +181,221 @@ IconButton(
 
 ### Step 4: Create the dumb segment (`XxxTutorialViewModel`, `XxxTutorialSegment` & `XxxTutorialScreen`)
 
-1. **Create `XxxTutorialViewModel.kt`** injecting `TutorialFlowController` directly via `@HiltViewModel @Inject constructor(private val flowController: TutorialFlowController)` (references: [SettingsTutorialViewModel.kt](file:///home/khale27/Workspace/upk-app/feature/settings/ui/src/main/java/com/example/upk/settings/ui/tutorial/SettingsTutorialViewModel.kt) for interactive sample state, [HomeOpenSettingsTutorialViewModel.kt](file:///home/khale27/Workspace/upk-app/feature/home/ui/src/main/java/com/example/upk/home/ui/tutorial/opensettings/HomeOpenSettingsTutorialViewModel.kt) for minimal segments):
+1. **Create `XxxTutorialViewModel.kt`** injecting `TutorialFlowController` directly via `@HiltViewModel @Inject constructor(private val flowController: TutorialFlowController)` (references: [SettingsTutorialViewModel.kt](../feature/settings/ui/src/main/java/com/example/upk/settings/ui/tutorial/SettingsTutorialViewModel.kt) for interactive sample state, [HomeOpenSettingsTutorialViewModel.kt](../feature/home/ui/src/main/java/com/example/upk/home/ui/tutorial/opensettings/HomeOpenSettingsTutorialViewModel.kt) for minimal segments):
 
-```kotlin
-enum class PlayerTutorialStep(
-    override val targetKey: TutorialTargetKey,
-) : TutorialSegmentStep {
-    TAP_PLAY(PlayerTutorialTarget.PLAY_BUTTON),
-    OPEN_EFFECTS(PlayerTutorialTarget.EFFECTS_BUTTON),
-}
+   ```kotlin
+   enum class PlayerTutorialStep(
+       override val targetKey: TutorialTargetKey,
+   ) : TutorialSegmentStep {
+       TAP_PLAY(PlayerTutorialTarget.PLAY_BUTTON),
+       OPEN_EFFECTS(PlayerTutorialTarget.EFFECTS_BUTTON),
+   }
 
-internal fun sampleStateForStep(step: PlayerTutorialStep): PlayerUiState = PlayerUiState(
-    isPlaying = when (step) {
-        PlayerTutorialStep.TAP_PLAY -> false
-        PlayerTutorialStep.OPEN_EFFECTS -> true
-    },
-)
+   internal fun sampleStateForStep(step: PlayerTutorialStep): PlayerUiState = PlayerUiState(
+       isPlaying = when (step) {
+           PlayerTutorialStep.TAP_PLAY -> false
+           PlayerTutorialStep.OPEN_EFFECTS -> true
+       },
+   )
 
-data class PlayerTutorialUiState(
-    val activeStep: PlayerTutorialStep? = null,
-    val sampleState: PlayerUiState = sampleStateForStep(PlayerTutorialStep.TAP_PLAY),
-    val progress: TutorialProgress? = null,
-    val canGoBack: Boolean = false,
-    val isFinalStep: Boolean = false,
-)
+   data class PlayerTutorialUiState(
+       val activeStep: PlayerTutorialStep? = null,
+       val sampleState: PlayerUiState = sampleStateForStep(PlayerTutorialStep.TAP_PLAY),
+       val progress: TutorialProgress? = null,
+       val canGoBack: Boolean = false,
+       val isFinalStep: Boolean = false,
+   )
 
-sealed interface PlayerTutorialIntent {
-    data class PlayerAction(val intent: PlayerIntent) : PlayerTutorialIntent
-    data object NextClicked : PlayerTutorialIntent
-    data object PreviousClicked : PlayerTutorialIntent
-    data object SkipClicked : PlayerTutorialIntent
-    data object ExitAnimationFinished : PlayerTutorialIntent
-}
+   sealed interface PlayerTutorialIntent {
+       data class PlayerAction(val intent: PlayerIntent) : PlayerTutorialIntent
+       data object NextClicked : PlayerTutorialIntent
+       data object PreviousClicked : PlayerTutorialIntent
+       data object SkipClicked : PlayerTutorialIntent
+       data object ExitAnimationFinished : PlayerTutorialIntent
+   }
 
-@HiltViewModel
-class PlayerTutorialViewModel @Inject constructor(
-    private val flowController: TutorialFlowController,
-) : ViewModel() {
+   @HiltViewModel
+   class PlayerTutorialViewModel @Inject constructor(
+       private val flowController: TutorialFlowController,
+   ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(PlayerTutorialUiState())
-    val uiState: StateFlow<PlayerTutorialUiState> = _uiState.asStateFlow()
+       private val _uiState = MutableStateFlow(PlayerTutorialUiState())
+       val uiState: StateFlow<PlayerTutorialUiState> = _uiState.asStateFlow()
 
-    init {
-        observeSegment()
-    }
+       init {
+           observeSegment()
+       }
 
-    fun onIntent(intent: PlayerTutorialIntent) {
-        when (intent) {
-            is PlayerTutorialIntent.PlayerAction -> handlePlayerAction(intent.intent)
-            PlayerTutorialIntent.NextClicked -> flowController.next(PlayerTutorialSegment.id)
-            PlayerTutorialIntent.PreviousClicked -> flowController.previous(PlayerTutorialSegment.id)
-            PlayerTutorialIntent.SkipClicked -> flowController.skip(PlayerTutorialSegment.id)
-            PlayerTutorialIntent.ExitAnimationFinished -> {
-                flowController.onExitAnimationFinished(PlayerTutorialSegment.id)
-            }
-        }
-    }
+       fun onIntent(intent: PlayerTutorialIntent) {
+           when (intent) {
+               is PlayerTutorialIntent.PlayerAction -> handlePlayerAction(intent.intent)
+               PlayerTutorialIntent.NextClicked -> flowController.next(PlayerTutorialSegment.id)
+               PlayerTutorialIntent.PreviousClicked -> flowController.previous(PlayerTutorialSegment.id)
+               PlayerTutorialIntent.SkipClicked -> flowController.skip(PlayerTutorialSegment.id)
+               PlayerTutorialIntent.ExitAnimationFinished -> {
+                   flowController.onExitAnimationFinished(PlayerTutorialSegment.id)
+               }
+           }
+       }
 
-    private fun observeSegment() {
-        viewModelScope.launch {
-            flowController.observeSegment(PlayerTutorialSegment.id)
-                .distinctUntilChanged()
-                .collect { snapshot ->
-                    when (snapshot) {
-                        is TutorialSegmentSnapshot.Active -> showStep(snapshot)
-                        TutorialSegmentSnapshot.Exiting -> clearActiveStep()
-                        TutorialSegmentSnapshot.Inactive -> clearActiveStep()
-                    }
-                }
-        }
-    }
+       private fun observeSegment() {
+           viewModelScope.launch {
+               flowController.observeSegment(PlayerTutorialSegment.id)
+                   .distinctUntilChanged()
+                   .collect { snapshot ->
+                       when (snapshot) {
+                           is TutorialSegmentSnapshot.Active -> showStep(snapshot)
+                           TutorialSegmentSnapshot.Exiting -> clearActiveStep()
+                           TutorialSegmentSnapshot.Inactive -> clearActiveStep()
+                       }
+                   }
+           }
+       }
 
-    private fun showStep(snapshot: TutorialSegmentSnapshot.Active) {
-        val step = PlayerTutorialStep.entries.getOrNull(snapshot.stepIndex)
-        if (step == null) {
-            clearActiveStep()
-            return
-        }
-        val progress = TutorialProgress(
-            currentStep = snapshot.currentGlobalStep,
-            totalSteps = snapshot.totalSteps,
-        )
-        _uiState.update { state ->
-            val nextSampleState = if (step == state.activeStep) {
-                state.sampleState
-            } else {
-                sampleStateForStep(step)
-            }
-            state.copy(
-                activeStep = step,
-                sampleState = nextSampleState,
-                progress = progress,
-                canGoBack = snapshot.canGoBack,
-                isFinalStep = snapshot.isFinalStep,
-            )
-        }
-    }
+       private fun showStep(snapshot: TutorialSegmentSnapshot.Active) {
+           val step = PlayerTutorialStep.entries.getOrNull(snapshot.stepIndex)
+           if (step == null) {
+               clearActiveStep()
+               return
+           }
+           val progress = TutorialProgress(
+               currentStep = snapshot.currentGlobalStep,
+               totalSteps = snapshot.totalSteps,
+           )
+           _uiState.update { state ->
+               val nextSampleState = if (step == state.activeStep) {
+                   state.sampleState
+               } else {
+                   sampleStateForStep(step)
+               }
+               state.copy(
+                   activeStep = step,
+                   sampleState = nextSampleState,
+                   progress = progress,
+                   canGoBack = snapshot.canGoBack,
+                   isFinalStep = snapshot.isFinalStep,
+               )
+           }
+       }
 
-    private fun clearActiveStep() {
-        _uiState.update { state ->
-            state.copy(
-                activeStep = null,
-                progress = null,
-                canGoBack = false,
-                isFinalStep = false,
-            )
-        }
-    }
+       private fun clearActiveStep() {
+           _uiState.update { state ->
+               state.copy(
+                   activeStep = null,
+                   progress = null,
+                   canGoBack = false,
+                   isFinalStep = false,
+               )
+           }
+       }
 
-    private fun handlePlayerAction(intent: PlayerIntent) {
-        val currentStep = _uiState.value.activeStep ?: return
-        val matchesCurrentStep = when (currentStep) {
-            PlayerTutorialStep.TAP_PLAY -> intent is PlayerIntent.PlayClicked
-            PlayerTutorialStep.OPEN_EFFECTS -> intent is PlayerIntent.EffectsClicked
-        }
-        if (matchesCurrentStep) {
-            flowController.next(PlayerTutorialSegment.id)
-        }
-    }
-}
-```
+       private fun handlePlayerAction(intent: PlayerIntent) {
+           val currentStep = _uiState.value.activeStep ?: return
+           val matchesCurrentStep = when (currentStep) {
+               PlayerTutorialStep.TAP_PLAY -> intent is PlayerIntent.PlayClicked
+               PlayerTutorialStep.OPEN_EFFECTS -> intent is PlayerIntent.EffectsClicked
+           }
+           if (matchesCurrentStep) {
+               flowController.next(PlayerTutorialSegment.id)
+           }
+       }
+   }
+   ```
 
 2. **Create `XxxTutorialScreen.kt`** pairing `XxxTutorialSegment : TutorialSegmentEntry` with stateful `XxxTutorialScreen` and stateless `XxxTutorialContent`:
 
-```kotlin
-object PlayerTutorialSegment : TutorialSegmentEntry {
-    override val id: TutorialSegmentId = TutorialSegmentId("player_sandbox")
-    override val stepCount: Int = PlayerTutorialStep.entries.size
+   ```kotlin
+   object PlayerTutorialSegment : TutorialSegmentEntry {
+       override val id: TutorialSegmentId = TutorialSegmentId("player_sandbox")
+       override val stepCount: Int = PlayerTutorialStep.entries.size
 
-    @Composable
-    override fun Content(modifier: Modifier) {
-        PlayerTutorialScreen(modifier = modifier)
-    }
-}
+       @Composable
+       override fun Content(modifier: Modifier) {
+           PlayerTutorialScreen(modifier = modifier)
+       }
+   }
 
-@Composable
-fun PlayerTutorialScreen(
-    modifier: Modifier = Modifier,
-    viewModel: PlayerTutorialViewModel = hiltViewModel(),
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+   @Composable
+   fun PlayerTutorialScreen(
+       modifier: Modifier = Modifier,
+       viewModel: PlayerTutorialViewModel = hiltViewModel(),
+   ) {
+       val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    PlayerTutorialContent(
-        uiState = uiState,
-        onIntent = viewModel::onIntent,
-        modifier = modifier,
-    )
-}
+       PlayerTutorialContent(
+           uiState = uiState,
+           onIntent = viewModel::onIntent,
+           modifier = modifier,
+       )
+   }
 
-@Composable
-internal fun PlayerTutorialContent(
-    uiState: PlayerTutorialUiState,
-    onIntent: (PlayerTutorialIntent) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val previousLabel = if (uiState.canGoBack) {
-        stringResource(CoreUiR.string.tutorial_action_previous)
-    } else {
-        null
-    }
+   @Composable
+   internal fun PlayerTutorialContent(
+       uiState: PlayerTutorialUiState,
+       onIntent: (PlayerTutorialIntent) -> Unit,
+       modifier: Modifier = Modifier,
+   ) {
+       val previousLabel = if (uiState.canGoBack) {
+           stringResource(CoreUiR.string.tutorial_action_previous)
+       } else {
+           null
+       }
 
-    TutorialSegmentScaffold(
-        currentStep = uiState.activeStep,
-        tooltipContent = { step ->
-            step.toTooltipContent(
-                isFinalStep = uiState.isFinalStep,
-                progress = uiState.progress,
-                previousLabel = previousLabel,
-            )
-        },
-        onNextClick = { onIntent(PlayerTutorialIntent.NextClicked) },
-        onDismissClick = { onIntent(PlayerTutorialIntent.SkipClicked) },
-        canGoBack = uiState.canGoBack,
-        onPreviousClick = { onIntent(PlayerTutorialIntent.PreviousClicked) },
-        onExitAnimationFinished = { onIntent(PlayerTutorialIntent.ExitAnimationFinished) },
-        modifier = modifier,
-    ) {
-        PlayerContent(
-            uiState = uiState.sampleState,
-            onIntent = { onIntent(PlayerTutorialIntent.PlayerAction(it)) },
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-```
+       TutorialSegmentScaffold(
+           currentStep = uiState.activeStep,
+           tooltipContent = { step ->
+               step.toTooltipContent(
+                   isFinalStep = uiState.isFinalStep,
+                   progress = uiState.progress,
+                   previousLabel = previousLabel,
+               )
+           },
+           onNextClick = { onIntent(PlayerTutorialIntent.NextClicked) },
+           onDismissClick = { onIntent(PlayerTutorialIntent.SkipClicked) },
+           canGoBack = uiState.canGoBack,
+           onPreviousClick = { onIntent(PlayerTutorialIntent.PreviousClicked) },
+           onExitAnimationFinished = { onIntent(PlayerTutorialIntent.ExitAnimationFinished) },
+           modifier = modifier,
+       ) {
+           PlayerContent(
+               uiState = uiState.sampleState,
+               onIntent = { onIntent(PlayerTutorialIntent.PlayerAction(it)) },
+               modifier = Modifier.fillMaxSize(),
+           )
+       }
+   }
+   ```
 
 - **Preserve `sampleState` on `Exiting` / `Inactive`:** When `TutorialFlowSessionManagerImpl` enters `Exiting`, `observeSegment(...)` emits `TutorialSegmentSnapshot.Exiting` while the exit reveal plays. Keeping `sampleState` untouched in `clearActiveStep()` prevents the background UI from jumping back to step 0 during the exit animation, and preserving `sampleState` when `step == state.activeStep` keeps off-step previews intact across configuration changes or session updates.
 - Inside `toTooltipContent(isFinalStep, progress, previousLabel)`: pass `previousLabel = previousLabel` (uses `CoreUiR.string.tutorial_action_previous`, i.e., `"Previous"`, **not** `"Back"`), pass `progress = progress`, and set `isFinalStep = isFinalStep` on the segment's final step so `TutorialTooltipCard` automatically renders `:core:ui`'s `"Done"` / `"Next"` and `"Close tutorial"` resources.
 
 ### Step 5: Wire nested tutorial graph in `:app`
+
 Reference implementation: `AppearanceTutorialGraph` across `app/.../ui/navigation/Destination.kt`, `app/.../ui/navigation/NavigationAnalytics.kt`, `app/.../ui/navigation/graphs/SettingsGraph.kt`, `app/.../ui/navigation/graphs/tutorial/AppearanceTutorialGraph.kt`, `app/.../ui/tutorial/TutorialFlowGraphDsl.kt`, `app/.../ui/tutorial/TutorialFlowHostViewModel.kt`, and `app/.../ui/tutorial/TutorialSegmentHost.kt`.
 
 1. **Declare the nested graph & segment routes** in `app/.../ui/navigation/Destination.kt` using `Destination.Graph` (container) and `Destination.Screen` (segments), and register every segment `Destination.Screen` in `RegisteredAnalyticsScreens` and `Destination.Screen.toAnalyticsScreenName()` in `app/.../ui/navigation/NavigationAnalytics.kt` (covered exhaustively by `NavigationAnalyticsTest`).
 2. **Create `app/.../ui/navigation/graphs/tutorial/<Flow>TutorialGraph.kt`** using the `tutorialFlowGraph` DSL:
 
-```kotlin
-internal fun NavGraphBuilder.appearanceTutorialGraph(
-    navController: NavHostController,
-) {
-    tutorialFlowGraph(
-        navController = navController,
-        flow = SettingsTutorialFlows.Appearance,
-        graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
-    ) {
-        segment(
-            route = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
-            entry = SettingsTutorialSegment,
-        )
-        segment(
-            route = Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
-            entry = HomeOpenSettingsTutorialSegment,
-        )
-    }
-}
-```
+   ```kotlin
+   internal fun NavGraphBuilder.appearanceTutorialGraph(
+       navController: NavHostController,
+   ) {
+       tutorialFlowGraph(
+           navController = navController,
+           flow = SettingsTutorialFlows.Appearance,
+           graphRoute = Destination.SettingsGraph.AppearanceTutorialGraph,
+       ) {
+           segment(
+               route = Destination.SettingsGraph.AppearanceTutorialGraph.SettingsStep,
+               entry = SettingsTutorialSegment,
+           )
+           segment(
+               route = Destination.SettingsGraph.AppearanceTutorialGraph.HomeStep,
+               entry = HomeOpenSettingsTutorialSegment,
+           )
+       }
+   }
+   ```
 
 3. **Shared flow session state & conditional segments (when needed):**
    - Declare a typed `TutorialSessionKey<T>` (e.g., `val SelectedPreviewThemeKey = TutorialSessionKey(name = "preview_theme", defaultValue = ThemeMode.SYSTEM)`).

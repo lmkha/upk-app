@@ -9,7 +9,7 @@ Applies to `core/data` and every `feature/<name>/data` module.
 
 ## Package layout
 
-```
+```text
 di/                   Hilt module: @Binds impl -> interface, @Provides for DataStore/Retrofit services
 repository/           <Feature>RepositoryImpl implementing the domain interface
 local/datasource/     <Feature>LocalDataSource interface + Impl (DataStore access)

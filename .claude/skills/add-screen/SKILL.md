@@ -23,6 +23,7 @@ Arguments: `<feature> <ScreenName>` (e.g. `payment PaymentHistory`). The feature
    - `ui/src/test/.../<ScreenName>ViewModelTest.kt`: initial state, data loaded, each intent, error path and default error message. Use `MainDispatcherRule` and the feature's fake repository; create it under `ui/src/test` if missing.
 6. Run `./gradlew :feature:<feature>:ui:testDebugUnitTest :app:assembleDebug`.
 7. Finish with the file list and:
+
    ```bash
    git add feature/<feature>/ui app/src/main/java/com/example/upk/ui
    git commit -m "feat(<feature>): add <ScreenName> screen"

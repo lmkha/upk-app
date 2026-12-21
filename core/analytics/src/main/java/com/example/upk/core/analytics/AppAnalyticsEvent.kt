@@ -36,4 +36,15 @@ sealed interface AppAnalyticsEvent : AnalyticsEvent {
             "step_index" to stepIndex,
         )
     }
+
+    data class AppIconChanged(
+        val fromVariant: String,
+        val toVariant: String,
+    ) : AppAnalyticsEvent {
+        override val name: String = "app_icon_changed"
+        override val params: Map<String, Any> = mapOf(
+            "from_variant" to fromVariant,
+            "to_variant" to toVariant,
+        )
+    }
 }

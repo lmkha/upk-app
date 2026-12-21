@@ -15,6 +15,7 @@ description: Open a pull request from the current branch to main with a standard
    git switch -c <type>/<short-description>   # the new branch keeps the commits
    git branch -f main origin/main             # local main matches the remote again
    ```
+
 2. Build the description from `git log main..HEAD --oneline` and `git diff main...HEAD --stat`:
 
    ```markdown
@@ -32,6 +33,7 @@ description: Open a pull request from the current branch to main with a standard
    ## Screenshots
    <only for UI changes; ask the user for images or write "n/a">
    ```
+
    No AI attribution footer (`Generated with ...`), even if the tool suggests one.
 3. Title: same format as a commit summary (`feat(settings): add language picker`), max 72 chars.
 4. Run `gh pr create --base main --title "<title>" --body "<body>"` (use a heredoc for the body). Mark as draft (`--draft`) if tests in the plan are unchecked.

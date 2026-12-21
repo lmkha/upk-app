@@ -22,6 +22,7 @@ Argument: a file path or class name.
    - group with `// ---------- Section ----------` comments.
 5. Run `./gradlew :<module>:testDebugUnitTest --tests "*<ClassName>Test"` and paste the pass/fail summary. Fix failing tests only if the failure is in the test; if it reveals a bug in production code, report it and ask before changing production code.
 6. Finish with:
+
    ```bash
    git add <test files>
    git commit -m "test(<feature>): cover <ClassName>"
