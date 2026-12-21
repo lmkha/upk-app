@@ -6,6 +6,7 @@ import com.example.upk.appicon.domain.repository.AppIconSwitcher
 internal class FakeAppIconSwitcher : AppIconSwitcher {
 
     var currentIcon: AppIconVariant = AppIconVariant.DEFAULT
+    var getActiveIconError: Throwable? = null
     var setActiveIconError: Throwable? = null
 
     var setActiveIconCallCount: Int = 0
@@ -14,7 +15,10 @@ internal class FakeAppIconSwitcher : AppIconSwitcher {
     var lastRequestedVariant: AppIconVariant? = null
         private set
 
-    override fun getActiveIcon(): AppIconVariant = currentIcon
+    override fun getActiveIcon(): AppIconVariant {
+        getActiveIconError?.let { throw it }
+        return currentIcon
+    }
 
     override fun setActiveIcon(variant: AppIconVariant): Boolean {
         setActiveIconCallCount += 1

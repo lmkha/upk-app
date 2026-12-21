@@ -5,12 +5,14 @@ import androidx.lifecycle.LifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.example.upk.appicon.domain.models.AppIconVariant
 import com.example.upk.appicon.domain.usecases.ApplyAppIconUseCase
+import com.example.upk.appicon.domain.usecases.GetActiveAppIconUseCase
 import com.example.upk.appicon.domain.usecases.GetDesiredAppIconUseCase
 import com.example.upk.core.analytics.AppAnalyticsEvent
 import com.example.upk.ui.app.FakeAnalyticsTracker
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -37,6 +39,7 @@ class AppIconSyncCoordinatorTest {
         analyticsTracker: FakeAnalyticsTracker = FakeAnalyticsTracker(),
         crashReporter: FakeCrashReporter = FakeCrashReporter(),
     ): AppIconSyncCoordinator = AppIconSyncCoordinator(
+        getActiveAppIconUseCase = GetActiveAppIconUseCase(switcher),
         getDesiredAppIconUseCase = GetDesiredAppIconUseCase(repository),
         applyAppIconUseCase = ApplyAppIconUseCase(switcher),
         analyticsTracker = analyticsTracker,
@@ -268,5 +271,87 @@ class AppIconSyncCoordinatorTest {
                 mapOf(AppIconSyncCoordinator.KEY_APP_ICON_VARIANT to "lunar_new_year_alt"),
                 crashReporter.customKeys,
             )
+        }
+
+    // ---------- observed in-app icon state ----------
+
+    @Test
+    fun `initial observed icon reflects currently active launcher icon`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val switcher = FakeAppIconSwitcher().apply {
+                currentIcon = AppIconVariant.CHRISTMAS
+            }
+            val coordinator = createCoordinator(
+                scope = this,
+                switcher = switcher,
+            )
+
+            val observed = coordinator.observeCurrentIcon().first()
+
+            assertEquals(AppIconVariant.CHRISTMAS, observed)
+        }
+
+    @Test
+    fun `init exception reading active icon falls back to DEFAULT and records non-fatal`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val error = SecurityException("cannot read component setting")
+            val switcher = FakeAppIconSwitcher().apply {
+                getActiveIconError = error
+            }
+            val crashReporter = FakeCrashReporter()
+            val coordinator = createCoordinator(
+                scope = this,
+                switcher = switcher,
+                crashReporter = crashReporter,
+            )
+
+            val observed = coordinator.observeCurrentIcon().first()
+
+            assertEquals(AppIconVariant.DEFAULT, observed)
+            assertEquals(listOf(error), crashReporter.recordedExceptions)
+        }
+
+    @Test
+    fun `onStart updates observed icon immediately while keeping launcher switch deferred`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val repository = FakeAppIconConfigRepository().apply {
+                desiredIcon = AppIconVariant.LUNAR_NEW_YEAR
+            }
+            val switcher = FakeAppIconSwitcher()
+            val coordinator = createCoordinator(
+                scope = this,
+                repository = repository,
+                switcher = switcher,
+            )
+
+            coordinator.onStart(FakeLifecycleOwner())
+
+            assertEquals(AppIconVariant.LUNAR_NEW_YEAR, coordinator.observeCurrentIcon().first())
+            assertEquals(AppIconVariant.DEFAULT, switcher.currentIcon)
+            assertEquals(0, switcher.setActiveIconCallCount)
+        }
+
+    @Test
+    fun `fetch exception on start keeps previous observed icon unchanged`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val error = IllegalStateException("remote config unavailable")
+            val repository = FakeAppIconConfigRepository().apply {
+                refreshError = error
+            }
+            val switcher = FakeAppIconSwitcher().apply {
+                currentIcon = AppIconVariant.CHRISTMAS
+            }
+            val crashReporter = FakeCrashReporter()
+            val coordinator = createCoordinator(
+                scope = this,
+                repository = repository,
+                switcher = switcher,
+                crashReporter = crashReporter,
+            )
+
+            coordinator.onStart(FakeLifecycleOwner())
+
+            assertEquals(AppIconVariant.CHRISTMAS, coordinator.observeCurrentIcon().first())
+            assertEquals(listOf(error), crashReporter.recordedExceptions)
         }
 }
