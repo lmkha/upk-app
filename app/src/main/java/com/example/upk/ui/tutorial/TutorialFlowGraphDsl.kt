@@ -1,6 +1,7 @@
 package com.example.upk.ui.tutorial
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -196,6 +197,7 @@ internal inline fun <reified GraphRoute : Destination.Graph> NavGraphBuilder.tut
     flow: TutorialFlow,
     graphRoute: GraphRoute,
     transitionDurationMs: Int = DEFAULT_TUTORIAL_TRANSITION_DURATION_MS,
+    enterTransitionDurationMs: Int = transitionDurationMs,
     segmentTransitionDurationMs: Int = DEFAULT_TUTORIAL_SEGMENT_TRANSITION_DURATION_MS,
     overlayConfig: TutorialOverlayConfig = TutorialOverlayConfig.Default,
     builder: TutorialFlowGraphBuilder.() -> Unit,
@@ -211,12 +213,13 @@ internal inline fun <reified GraphRoute : Destination.Graph> NavGraphBuilder.tut
     navigation<GraphRoute>(
         startDestination = definition.startDestination,
         enterTransition = {
-            val duration = if (isWithinTutorialGraph(graphRouteClass)) {
-                segmentTransitionDurationMs
+            if (isWithinTutorialGraph(graphRouteClass)) {
+                fadeIn(animationSpec = tween(segmentTransitionDurationMs))
+            } else if (enterTransitionDurationMs <= 0) {
+                EnterTransition.None
             } else {
-                transitionDurationMs
+                fadeIn(animationSpec = tween(enterTransitionDurationMs))
             }
-            fadeIn(animationSpec = tween(duration))
         },
         exitTransition = {
             if (isWithinTutorialGraph(graphRouteClass)) {

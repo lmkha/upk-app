@@ -3,9 +3,12 @@ package com.example.upk.core.ui.tutorial.effect
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import com.example.upk.core.ui.tutorial.component.SpotlightScrim
 import kotlin.math.hypot
 
@@ -35,7 +38,6 @@ fun interface TutorialScrimEffect {
             targetCornerRadiusPx: Float,
             revealProgress: Float,
         ) {
-            drawRect(color = scrimColor)
             val cutout = computeCornerIrisCutout(
                 canvasWidth = size.width,
                 canvasHeight = size.height,
@@ -43,12 +45,10 @@ fun interface TutorialScrimEffect {
                 targetCornerRadiusPx = targetCornerRadiusPx,
                 revealProgress = revealProgress,
             )
-            drawRoundRect(
-                color = Color.Transparent,
-                topLeft = cutout.rect.topLeft,
-                size = cutout.rect.size,
-                cornerRadius = CornerRadius(cutout.cornerRadiusPx, cutout.cornerRadiusPx),
-                blendMode = BlendMode.Clear,
+            drawScrimWithCutout(
+                scrimColor = scrimColor,
+                cutoutRect = cutout.rect,
+                cornerRadiusPx = cutout.cornerRadiusPx,
             )
         }
     }
@@ -63,13 +63,10 @@ fun interface TutorialScrimEffect {
         ) {
             val t = revealProgress.coerceIn(0f, 1f)
             if (t <= 0f) return
-            drawRect(color = scrimColor.copy(alpha = resolveFadeScrimAlpha(scrimColor.alpha, t)))
-            drawRoundRect(
-                color = Color.Transparent,
-                topLeft = paddedTargetRect.topLeft,
-                size = paddedTargetRect.size,
-                cornerRadius = CornerRadius(targetCornerRadiusPx, targetCornerRadiusPx),
-                blendMode = BlendMode.Clear,
+            drawScrimWithCutout(
+                scrimColor = scrimColor.copy(alpha = resolveFadeScrimAlpha(scrimColor.alpha, t)),
+                cutoutRect = paddedTargetRect,
+                cornerRadiusPx = targetCornerRadiusPx,
             )
         }
     }
@@ -84,20 +81,20 @@ fun interface TutorialScrimEffect {
         ) {
             val t = revealProgress.coerceIn(0f, 1f)
             if (t <= 0f) return
-            drawRect(color = scrimColor.copy(alpha = resolveFadeScrimAlpha(scrimColor.alpha, t)))
+            val alphaColor = scrimColor.copy(alpha = resolveFadeScrimAlpha(scrimColor.alpha, t))
             val cutout = computeExpandFromTargetCutout(
                 paddedTargetRect = paddedTargetRect,
                 targetCornerRadiusPx = targetCornerRadiusPx,
                 revealProgress = t,
             )
             if (cutout.rect.width > 0f && cutout.rect.height > 0f) {
-                drawRoundRect(
-                    color = Color.Transparent,
-                    topLeft = cutout.rect.topLeft,
-                    size = cutout.rect.size,
-                    cornerRadius = CornerRadius(cutout.cornerRadiusPx, cutout.cornerRadiusPx),
-                    blendMode = BlendMode.Clear,
+                drawScrimWithCutout(
+                    scrimColor = alphaColor,
+                    cutoutRect = cutout.rect,
+                    cornerRadiusPx = cutout.cornerRadiusPx,
                 )
+            } else {
+                drawRect(color = alphaColor)
             }
         }
     }
@@ -110,15 +107,30 @@ fun interface TutorialScrimEffect {
             targetCornerRadiusPx: Float,
             revealProgress: Float,
         ) {
-            drawRect(color = scrimColor)
-            drawRoundRect(
-                color = Color.Transparent,
-                topLeft = paddedTargetRect.topLeft,
-                size = paddedTargetRect.size,
-                cornerRadius = CornerRadius(targetCornerRadiusPx, targetCornerRadiusPx),
-                blendMode = BlendMode.Clear,
+            drawScrimWithCutout(
+                scrimColor = scrimColor,
+                cutoutRect = paddedTargetRect,
+                cornerRadiusPx = targetCornerRadiusPx,
             )
         }
+    }
+}
+
+private fun DrawScope.drawScrimWithCutout(
+    scrimColor: Color,
+    cutoutRect: Rect,
+    cornerRadiusPx: Float,
+) {
+    val cutoutPath = Path().apply {
+        addRoundRect(
+            RoundRect(
+                rect = cutoutRect,
+                cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
+            ),
+        )
+    }
+    clipPath(path = cutoutPath, clipOp = ClipOp.Difference) {
+        drawRect(color = scrimColor)
     }
 }
 

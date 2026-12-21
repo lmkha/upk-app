@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import com.example.upk.core.ui.tutorial.effect.resolveRemainingRevealDurationMs
@@ -42,6 +43,7 @@ internal fun rememberTutorialOverlayMotionState(
     content: TutorialTooltipContent?,
     motion: TutorialMotionSpec,
     dismissKey: Any?,
+    isOverlayMeasured: Boolean = true,
     onDisplayed: () -> Unit,
     onRequestScrollToTarget: ((Any) -> Unit)?,
     onExitAnimationFinished: () -> Unit,
@@ -58,7 +60,7 @@ internal fun rememberTutorialOverlayMotionState(
     var hasCompletedInitialReveal by rememberSaveable { mutableStateOf(!initialShouldAnimateReveal) }
     val state = remember { TutorialOverlayMotionState(initialHasCompletedReveal = hasCompletedInitialReveal) }
 
-    LaunchedEffect(stepKey, targetBoundsInWindow, content, dismissKey) {
+    LaunchedEffect(stepKey, targetBoundsInWindow, content, dismissKey, isOverlayMeasured) {
         val activeMotion = currentMotion
         val effectiveReducedMotion = activeMotion.respectReducedMotion && systemReducedMotion
         val shouldAnimateReveal = !effectiveReducedMotion && activeMotion.enterDurationMs > 0
@@ -99,6 +101,9 @@ internal fun rememberTutorialOverlayMotionState(
             // Keep the scrim and previous tooltip mounted while waiting for the next target.
             return@LaunchedEffect
         }
+        if (!isOverlayMeasured) {
+            return@LaunchedEffect
+        }
         if (state.settledBounds == null && activeMotion.settleDelayMs > 0L) {
             delay(activeMotion.settleDelayMs.milliseconds)
         }
@@ -111,6 +116,12 @@ internal fun rememberTutorialOverlayMotionState(
                 state.revealAnimatable.snapTo(1f)
                 hasCompletedInitialReveal = true
             } else {
+                if (state.revealAnimatable.value == 0f) {
+                    // Let Compose mount, measure tooltip size, and warm up the offscreen scrim shader
+                    // before starting the reveal animation clock.
+                    withFrameNanos { }
+                    withFrameNanos { }
+                }
                 val durationMs = resolveRemainingRevealDurationMs(
                     currentProgress = state.revealAnimatable.value,
                     targetProgress = 1f,

@@ -4,7 +4,7 @@ import com.example.upk.core.ui.tutorial.TutorialOverlay
 import kotlin.math.abs
 
 /** Default settle delay before revealing [TutorialOverlay] on initial entry from a production screen. */
-const val DEFAULT_TUTORIAL_SETTLE_DELAY_MS: Long = 80L
+const val DEFAULT_TUTORIAL_SETTLE_DELAY_MS: Long = 32L
 
 /** Settle delay used when handing off directly from another segment within the same tutorial flow. */
 const val SEGMENT_HANDOFF_SETTLE_DELAY_MS: Long = DEFAULT_TUTORIAL_SETTLE_DELAY_MS
@@ -24,7 +24,7 @@ const val DEFAULT_TUTORIAL_STEP_CORNER_DURATION_MS: Int = 300
 /** Default duration in milliseconds for tooltip vertical repositioning between steps. */
 const val DEFAULT_TUTORIAL_TOOLTIP_MOVE_DURATION_MS: Int = 250
 
-internal const val TOOLTIP_REVEAL_START_FRACTION: Float = 0.55f
+internal const val TOOLTIP_REVEAL_START_FRACTION: Float = 0.35f
 
 /**
  * Resolves the overlay settle delay based on whether the screen is entered via an in-flow
@@ -62,3 +62,9 @@ internal fun resolveRemainingRevealDurationMs(
     if (distance == 0f) return 0
     return (distance * fullDurationMs).toInt().coerceAtLeast(1)
 }
+
+internal fun shouldSnapOverlayTransition(
+    isInitialPlacement: Boolean,
+    revealProgress: Float,
+    durationMs: Int,
+): Boolean = isInitialPlacement || revealProgress <= 0f || durationMs <= 0
