@@ -122,7 +122,7 @@ Features: `auth`, `home`, `payment`, `settings`. Dependencies point one way: `ui
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| `pr-check.yml` | pull request to `main` | unit tests, lint, debug build, compiles instrumented tests |
+| `pr-check.yml` | pull request to `main`, push to `main` | unit tests, lint, debug build, compiles instrumented tests |
 | `build-apk.yml` | tag `v*.*.*`, or manual run | builds the APK of one environment, uploads an artifact for manual runs, and publishes a GitHub Release on tags |
 
 `build-apk.yml` builds `staging` (release + GitHub Pre-release) on pre-release tags such as `v1.0.0-rc.1`, and `prod` (release + GitHub Release) on release tags such as `v1.0.0`. A manual run builds the environment you pick (`develop`, `staging`, or `production`) and uploads the APK as a workflow artifact. Tag builds and manual runs are never cancelled.

@@ -91,11 +91,11 @@ jobs:
             echo "assemble_task=${assemble_task}"
           } >> "${GITHUB_OUTPUT}"
 
-      - name: Set up JDK 17
+      - name: Set up JDK 25
         uses: actions/setup-java@v6
         with:
           distribution: "temurin"
-          java-version: "17"
+          java-version: "25"
 
       - name: Setup Gradle with caching
         uses: gradle/actions/setup-gradle@v5
@@ -151,7 +151,7 @@ jobs:
             tasks+=(testDebugUnitTest)
           fi
           tasks+=("${ASSEMBLE_TASK}")
-          ./gradlew "${tasks[@]}"
+          ./gradlew "${tasks[@]}" -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
 
       # Tag builds publish the APK directly to GitHub Releases, so only manual runs upload an artifact.
       - name: Upload APK Artifact
