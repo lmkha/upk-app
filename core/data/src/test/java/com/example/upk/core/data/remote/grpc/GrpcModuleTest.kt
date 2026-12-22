@@ -1,4 +1,4 @@
-package com.example.upk.core.data.remote
+package com.example.upk.core.data.remote.grpc
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,6 +1,6 @@
-package com.example.upk.core.data.remote.interceptor
+package com.example.upk.core.data.remote.grpc.interceptor
 
-import com.example.upk.core.data.remote.AppLanguageProvider
+import com.example.upk.core.data.remote.TokenProvider
 import io.grpc.CallOptions
 import io.grpc.Channel
 import io.grpc.ClientCall
@@ -12,11 +12,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Attaches the current app language tag to outgoing gRPC metadata on every RPC call.
+ * Attaches the current bearer access token to outgoing gRPC metadata on every RPC call so
+ * refreshed tokens are picked up automatically on retries.
  */
 @Singleton
-class GrpcAcceptLanguageInterceptor @Inject constructor(
-    private val appLanguageProvider: AppLanguageProvider,
+class GrpcAuthInterceptor @Inject constructor(
+    private val tokenProvider: TokenProvider,
 ) : ClientInterceptor {
 
     override fun <ReqT, RespT> interceptCall(
@@ -27,10 +28,10 @@ class GrpcAcceptLanguageInterceptor @Inject constructor(
         val delegate = next.newCall(method, callOptions)
         return object : ForwardingClientCall.SimpleForwardingClientCall<ReqT, RespT>(delegate) {
             override fun start(responseListener: Listener<RespT>, headers: Metadata) {
-                val languageTag = appLanguageProvider.getLanguageTag()
-                if (languageTag.isNotBlank()) {
-                    headers.discardAll(ACCEPT_LANGUAGE_KEY)
-                    headers.put(ACCEPT_LANGUAGE_KEY, languageTag)
+                val token = tokenProvider.getAccessToken()
+                if (!token.isNullOrEmpty()) {
+                    headers.discardAll(AUTHORIZATION_KEY)
+                    headers.put(AUTHORIZATION_KEY, "Bearer $token")
                 }
                 super.start(responseListener, headers)
             }
@@ -38,8 +39,8 @@ class GrpcAcceptLanguageInterceptor @Inject constructor(
     }
 
     internal companion object {
-        val ACCEPT_LANGUAGE_KEY: Metadata.Key<String> = Metadata.Key.of(
-            "accept-language",
+        val AUTHORIZATION_KEY: Metadata.Key<String> = Metadata.Key.of(
+            "authorization",
             Metadata.ASCII_STRING_MARSHALLER,
         )
     }

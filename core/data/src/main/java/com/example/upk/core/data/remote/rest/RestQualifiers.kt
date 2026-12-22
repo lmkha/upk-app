@@ -1,4 +1,4 @@
-package com.example.upk.core.data.remote
+package com.example.upk.core.data.remote.rest
 
 import javax.inject.Qualifier
 
@@ -17,11 +17,3 @@ annotation class UnauthenticatedRetrofit
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class AuthenticatedRetrofit
-
-@Qualifier
-@Retention(AnnotationRetention.BINARY)
-annotation class UnauthenticatedGrpcChannel
-
-@Qualifier
-@Retention(AnnotationRetention.BINARY)
-annotation class AuthenticatedGrpcChannel

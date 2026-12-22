@@ -1,4 +1,4 @@
-package com.example.upk.core.data.remote
+package com.example.upk.core.data.remote.grpc
 
 import io.grpc.CallOptions
 import io.grpc.Channel

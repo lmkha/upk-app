@@ -1,5 +1,6 @@
-package com.example.upk.core.data.remote
+package com.example.upk.core.data.remote.grpc
 
+import com.example.upk.core.data.remote.TokenRefreshCoordinator
 import io.grpc.Metadata
 import io.grpc.Status
 import io.grpc.StatusException

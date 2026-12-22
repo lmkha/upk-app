@@ -1,4 +1,4 @@
-package com.example.upk.core.data.remote
+package com.example.upk.core.data.remote.grpc
 
 import com.example.upk.core.common.network.ApiException
 import com.example.upk.core.common.network.FieldError

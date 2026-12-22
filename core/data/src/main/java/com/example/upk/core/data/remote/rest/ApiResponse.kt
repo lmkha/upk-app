@@ -1,4 +1,4 @@
-package com.example.upk.core.data.remote
+package com.example.upk.core.data.remote.rest
 
 import okhttp3.Headers
 

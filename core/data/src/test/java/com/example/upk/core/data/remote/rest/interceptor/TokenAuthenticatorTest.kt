@@ -1,9 +1,9 @@
-package com.example.upk.core.data.remote.interceptor
+package com.example.upk.core.data.remote.rest.interceptor
 
 import com.example.upk.core.data.remote.FakeTokenProvider
-import com.example.upk.core.data.remote.OkHttpTestSupport.fakeResponse
-import com.example.upk.core.data.remote.OkHttpTestSupport.request
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
+import com.example.upk.core.data.remote.rest.OkHttpTestSupport.fakeResponse
+import com.example.upk.core.data.remote.rest.OkHttpTestSupport.request
 import kotlinx.coroutines.Dispatchers
 import okhttp3.Response
 import org.junit.Assert.assertEquals

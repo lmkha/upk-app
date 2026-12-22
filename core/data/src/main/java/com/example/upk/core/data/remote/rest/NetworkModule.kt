@@ -1,9 +1,9 @@
-package com.example.upk.core.data.remote
+package com.example.upk.core.data.remote.rest
 
 import com.example.upk.core.data.BuildConfig
-import com.example.upk.core.data.remote.interceptor.AcceptLanguageInterceptor
-import com.example.upk.core.data.remote.interceptor.AuthInterceptor
-import com.example.upk.core.data.remote.interceptor.TokenAuthenticator
+import com.example.upk.core.data.remote.rest.interceptor.AcceptLanguageInterceptor
+import com.example.upk.core.data.remote.rest.interceptor.AuthInterceptor
+import com.example.upk.core.data.remote.rest.interceptor.TokenAuthenticator
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

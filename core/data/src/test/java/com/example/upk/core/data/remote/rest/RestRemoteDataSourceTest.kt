@@ -1,4 +1,4 @@
-package com.example.upk.core.data.remote
+package com.example.upk.core.data.remote.rest
 
 import com.example.upk.core.common.CoreCommonModule
 import com.example.upk.core.common.errors.EmptyErrorBodyException

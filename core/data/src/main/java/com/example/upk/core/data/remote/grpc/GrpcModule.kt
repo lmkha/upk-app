@@ -1,8 +1,8 @@
-package com.example.upk.core.data.remote
+package com.example.upk.core.data.remote.grpc
 
 import com.example.upk.core.data.BuildConfig
-import com.example.upk.core.data.remote.interceptor.GrpcAcceptLanguageInterceptor
-import com.example.upk.core.data.remote.interceptor.GrpcAuthInterceptor
+import com.example.upk.core.data.remote.grpc.interceptor.GrpcAcceptLanguageInterceptor
+import com.example.upk.core.data.remote.grpc.interceptor.GrpcAuthInterceptor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

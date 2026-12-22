@@ -1,7 +1,7 @@
-package com.example.upk.core.data.remote.interceptor
+package com.example.upk.core.data.remote.grpc.interceptor
 
 import com.example.upk.core.data.remote.AppLanguageProvider
-import com.example.upk.core.data.remote.GrpcTestSupport.executeThrough
+import com.example.upk.core.data.remote.grpc.GrpcTestSupport.executeThrough
 import io.grpc.Metadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

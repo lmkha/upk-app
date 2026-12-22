@@ -11,7 +11,7 @@ import com.example.upk.auth.data.local.datastore.AuthPreferencesSerializer
 import com.example.upk.auth.data.remote.api.AuthApi
 import com.example.upk.auth.data.remote.datasource.AuthRemoteDataSource
 import com.example.upk.auth.data.remote.datasource.AuthRemoteDataSourceImpl
-import com.example.upk.core.data.remote.UnauthenticatedRetrofit
+import com.example.upk.core.data.remote.rest.UnauthenticatedRetrofit
 import com.example.upk.core.data.remote.TokenProvider
 import dagger.Binds
 import dagger.Module

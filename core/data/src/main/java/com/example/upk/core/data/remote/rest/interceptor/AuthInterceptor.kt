@@ -1,4 +1,4 @@
-package com.example.upk.core.data.remote.interceptor
+package com.example.upk.core.data.remote.rest.interceptor
 
 import com.example.upk.core.data.remote.TokenProvider
 import okhttp3.Interceptor

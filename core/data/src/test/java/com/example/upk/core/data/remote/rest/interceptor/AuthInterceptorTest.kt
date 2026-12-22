@@ -1,8 +1,8 @@
-package com.example.upk.core.data.remote.interceptor
+package com.example.upk.core.data.remote.rest.interceptor
 
 import com.example.upk.core.data.remote.FakeTokenProvider
-import com.example.upk.core.data.remote.OkHttpTestSupport.executeThrough
-import com.example.upk.core.data.remote.OkHttpTestSupport.request
+import com.example.upk.core.data.remote.rest.OkHttpTestSupport.executeThrough
+import com.example.upk.core.data.remote.rest.OkHttpTestSupport.request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
