@@ -1,7 +1,7 @@
 package com.example.upk.core.data.remote
 
 /**
- * In-memory [TokenProvider]. `refreshResult` controls what refreshToken() returns
+ * In-memory [TokenProvider]. `refreshResult` controls what [refreshToken] returns
  * and is also stored as the new token, mirroring a real refresh.
  *
  * The backing property is named `token` (not `accessToken`) because a Kotlin property
@@ -14,13 +14,16 @@ class FakeTokenProvider(
 
     var refreshCallCount = 0
         private set
+    var lastRefreshTransport: AuthTransport? = null
+        private set
     var clearCallCount = 0
         private set
 
     override fun getAccessToken(): String? = token
 
-    override fun refreshToken(): String? {
+    override fun refreshToken(transport: AuthTransport): String? {
         refreshCallCount++
+        lastRefreshTransport = transport
         token = refreshResult
         return refreshResult
     }

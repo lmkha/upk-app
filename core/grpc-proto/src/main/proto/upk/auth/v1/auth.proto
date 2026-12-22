@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package upk.auth.v1;
+
+option java_package = "com.example.upk.core.grpcproto.auth.v1";
+option java_multiple_files = true;
+option java_outer_classname = "AuthProto";
+
+// Authentication RPC contract shared with the backend.
+service AuthService {
+  // Exchanges a valid refresh token for a new access and refresh token pair.
+  rpc RefreshToken(RefreshTokenRequest) returns (RefreshTokenResponse);
+}
+
+message RefreshTokenRequest {
+  string refresh_token = 1;
+}
+
+message RefreshTokenResponse {
+  string access_token = 1;
+  string refresh_token = 2;
+}

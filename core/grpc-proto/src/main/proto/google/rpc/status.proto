@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package google.rpc;
+
+import "google/protobuf/any.proto";
+
+option java_package = "com.google.rpc";
+option java_multiple_files = true;
+option java_outer_classname = "StatusProto";
+
+// Standard Google RPC status model serialized in the `grpc-status-details-bin`
+// binary trailer. Kept locally so protoc generates protobuf-lite classes
+// without pulling the full protobuf-java runtime onto Android.
+message Status {
+  // The status code, matching google.rpc.Code.
+  int32 code = 1;
+
+  // A developer-facing error message in English.
+  string message = 2;
+
+  // A list of messages that carry structured error details.
+  repeated google.protobuf.Any details = 3;
+}
