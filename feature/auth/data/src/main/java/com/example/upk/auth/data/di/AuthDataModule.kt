@@ -4,27 +4,33 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.dataStore
 import com.example.upk.auth.data.AuthPreferences
-import com.example.upk.auth.data.token.TokenProviderImpl
 import com.example.upk.auth.data.local.datasource.AuthLocalDataSource
 import com.example.upk.auth.data.local.datasource.AuthLocalDataSourceImpl
 import com.example.upk.auth.data.local.datastore.AuthPreferencesSerializer
-import com.example.upk.auth.data.remote.api.AuthApi
-import com.example.upk.auth.data.remote.datasource.AuthRemoteDataSource
-import com.example.upk.auth.data.remote.datasource.AuthRemoteDataSourceImpl
-import com.example.upk.core.data.remote.rest.UnauthenticatedRetrofit
+import com.example.upk.auth.data.remote.AuthRemoteDataSource
+import com.example.upk.auth.data.remote.GrpcAuthRemote
+import com.example.upk.auth.data.remote.RestAuthRemote
+import com.example.upk.auth.data.remote.grpc.GrpcAuthRemoteDataSourceImpl
+import com.example.upk.auth.data.remote.rest.AuthApi
+import com.example.upk.auth.data.remote.rest.RestAuthRemoteDataSourceImpl
+import com.example.upk.auth.data.token.TokenProviderImpl
 import com.example.upk.core.data.remote.TokenProvider
+import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcChannel
+import com.example.upk.core.data.remote.rest.UnauthenticatedRetrofit
+import com.example.upk.core.grpcproto.auth.v1.AuthServiceGrpcKt
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import io.grpc.ManagedChannel
 import retrofit2.Retrofit
 import javax.inject.Singleton
 
 private val Context.authPreferences: DataStore<AuthPreferences> by dataStore(
     fileName = "auth_preferences.pb",
-    serializer = AuthPreferencesSerializer
+    serializer = AuthPreferencesSerializer,
 )
 
 @Module
@@ -34,14 +40,27 @@ abstract class AuthModule {
     @Binds
     @Singleton
     abstract fun bindTokenProvider(
-        impl: TokenProviderImpl
+        impl: TokenProviderImpl,
     ): TokenProvider
 
     @Binds
     @Singleton
-    abstract fun bindAuthRemoteDataSource(
-        impl: AuthRemoteDataSourceImpl
+    @RestAuthRemote
+    abstract fun bindRestAuthRemoteDataSource(
+        impl: RestAuthRemoteDataSourceImpl,
     ): AuthRemoteDataSource
+
+    @Binds
+    @Singleton
+    @GrpcAuthRemote
+    abstract fun bindGrpcAuthRemoteDataSource(
+        impl: GrpcAuthRemoteDataSourceImpl,
+    ): AuthRemoteDataSource
+
+    @Binds
+    abstract fun bindAuthLocalDataSource(
+        impl: AuthLocalDataSourceImpl,
+    ): AuthLocalDataSource
 
     companion object {
         @Provides
@@ -52,15 +71,18 @@ abstract class AuthModule {
 
         @Provides
         @Singleton
+        fun provideAuthServiceStub(
+            @UnauthenticatedGrpcChannel channel: ManagedChannel,
+        ): AuthServiceGrpcKt.AuthServiceCoroutineStub {
+            return AuthServiceGrpcKt.AuthServiceCoroutineStub(channel)
+        }
+
+        @Provides
+        @Singleton
         fun provideAuthPreferences(
-            @ApplicationContext context: Context
+            @ApplicationContext context: Context,
         ): DataStore<AuthPreferences> {
             return context.authPreferences
         }
     }
-
-    @Binds
-    abstract fun bindAuthLocalDataSource(
-        impl: AuthLocalDataSourceImpl
-    ): AuthLocalDataSource
 }

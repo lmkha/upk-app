@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.upk.android.library)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.upkProtobuf)
 }
 
@@ -25,5 +26,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(project(":core:common"))
     implementation(project(":core:data"))
+    implementation(project(":core:grpc-proto"))
+    testImplementation(platform(libs.grpc.bom))
+    testImplementation(libs.grpc.inprocess)
+    testImplementation(libs.grpc.testing)
 }
 
