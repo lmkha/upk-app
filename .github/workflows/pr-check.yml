@@ -1,18 +1,32 @@
 name: PR checks
 
-# Runs on every pull request targeting main.
-# No top-level `paths` filter on purpose: if this job is marked as a required status check,
+# Runs on every pull request targeting main and on pushes to main that modify code or build files.
+# Push runs verify merges and keep the main Gradle cache warm for subsequent PRs and release tag builds.
+# No top-level `paths` filter on `pull_request` on purpose: if this job is marked as a required status check,
 # a skipped run would leave the pull request waiting forever. Instead, draft PRs and
 # docs/config-only PRs skip the Gradle steps inside the job so the required check still passes.
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'core/**'
+      - 'feature/**'
+      - 'build-logic/**'
+      - 'gradle/**'
+      - '*.kts'
+      - 'gradle.properties'
+      - '.github/workflows/pr-check.yml'
+      - '.github/scripts/write-env-files.sh'
   pull_request:
     branches:
       - main
     types: [opened, synchronize, reopened, ready_for_review]
 
-# A new push to the same pull request cancels the run that is still in progress.
+# A new push to the same pull request or main cancels the run that is still in progress.
 concurrency:
-  group: pr-check-${{ github.event.pull_request.number }}
+  group: pr-check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -33,7 +47,7 @@ jobs:
     steps:
       - name: Check code changes
         id: filter
-        if: ${{ !github.event.pull_request.draft }}
+        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
         uses: dorny/paths-filter@v3
         with:
           filters: |
@@ -49,18 +63,18 @@ jobs:
               - '.github/scripts/write-env-files.sh'
 
       - name: Checkout repository
-        if: ${{ !github.event.pull_request.draft && steps.filter.outputs.code == 'true' }}
+        if: ${{ github.event_name == 'push' || (!github.event.pull_request.draft && steps.filter.outputs.code == 'true') }}
         uses: actions/checkout@v7
 
-      - name: Set up JDK 17
-        if: ${{ !github.event.pull_request.draft && steps.filter.outputs.code == 'true' }}
+      - name: Set up JDK 25
+        if: ${{ github.event_name == 'push' || (!github.event.pull_request.draft && steps.filter.outputs.code == 'true') }}
         uses: actions/setup-java@v6
         with:
           distribution: "temurin"
-          java-version: "17"
+          java-version: "25"
 
       - name: Setup Gradle with caching
-        if: ${{ !github.event.pull_request.draft && steps.filter.outputs.code == 'true' }}
+        if: ${{ github.event_name == 'push' || (!github.event.pull_request.draft && steps.filter.outputs.code == 'true') }}
         uses: gradle/actions/setup-gradle@v5
 
       # This job always runs in the develop GitHub Environment (see "environment:" above), so its
@@ -68,7 +82,7 @@ jobs:
       # the secret: SECRETS_PROPERTIES holds the same content as secrets/dev/secrets.properties.
       # build-apk.yml runs the same script.
       - name: Write secrets.properties and google-services.json
-        if: ${{ !github.event.pull_request.draft && steps.filter.outputs.code == 'true' }}
+        if: ${{ github.event_name == 'push' || (!github.event.pull_request.draft && steps.filter.outputs.code == 'true') }}
         env:
           TARGET_ENVIRONMENT: develop
           APP_ENVIRONMENT: dev
@@ -80,8 +94,8 @@ jobs:
       # in a single Gradle invocation. --continue collects test and lint failures together.
       # compileDebugAndroidTestKotlin stops before dexing and packaging: no test APK is installed on CI.
       - name: Run tests, lint, debug build and compile instrumented tests
-        if: ${{ !github.event.pull_request.draft && steps.filter.outputs.code == 'true' }}
-        run: ./gradlew testDebugUnitTest lintDebug :app:assembleDebug compileDebugAndroidTestKotlin --continue
+        if: ${{ github.event_name == 'push' || (!github.event.pull_request.draft && steps.filter.outputs.code == 'true') }}
+        run: ./gradlew testDebugUnitTest lintDebug :app:assembleDebug compileDebugAndroidTestKotlin --continue -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
 
       - name: Upload test and lint reports
         if: ${{ failure() }}
