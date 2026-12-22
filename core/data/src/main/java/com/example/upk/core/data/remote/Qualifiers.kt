@@ -17,3 +17,11 @@ annotation class UnauthenticatedRetrofit
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class AuthenticatedRetrofit
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class UnauthenticatedGrpcChannel
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class AuthenticatedGrpcChannel

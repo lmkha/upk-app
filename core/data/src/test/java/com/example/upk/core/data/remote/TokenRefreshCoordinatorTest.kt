@@ -17,6 +17,28 @@ import kotlin.coroutines.CoroutineContext
 
 class TokenRefreshCoordinatorTest {
 
+    // ---------- Current access token ----------
+
+    @Test
+    fun `currentAccessToken returns stored access token`() {
+        val tokenProvider = FakeTokenProvider(token = "stored-token")
+        val coordinator = TokenRefreshCoordinator(tokenProvider, TrackingDispatcher())
+
+        val result = coordinator.currentAccessToken()
+
+        assertEquals("stored-token", result)
+    }
+
+    @Test
+    fun `currentAccessToken returns null when no token is stored`() {
+        val tokenProvider = FakeTokenProvider(token = null)
+        val coordinator = TokenRefreshCoordinator(tokenProvider, TrackingDispatcher())
+
+        val result = coordinator.currentAccessToken()
+
+        assertNull(result)
+    }
+
     // ---------- Blocking refresh ----------
 
     @Test

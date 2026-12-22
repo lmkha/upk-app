@@ -21,6 +21,12 @@ class TokenRefreshCoordinator @Inject constructor(
     private val lock = ReentrantLock()
 
     /**
+     * Returns the currently stored access token so callers can record which token failed
+     * before an RPC executes without injecting `TokenProvider` directly.
+     */
+    fun currentAccessToken(): String? = tokenProvider.getAccessToken()
+
+    /**
      * Synchronous entry point for blocking callers such as OkHttp's `TokenAuthenticator`.
      *
      * Returns an access token to retry with (either refreshed by an earlier caller or newly

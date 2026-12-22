@@ -37,5 +37,10 @@ dependencies {
     implementation(libs.androidx.datastore)
     implementation(libs.protobuf.kotlin.lite)
     implementation(project(":core:common"))
+    implementation(project(":core:grpc-proto"))
+    implementation(platform(libs.grpc.bom))
+    implementation(libs.grpc.okhttp)
+    testImplementation(libs.grpc.inprocess)
+    testImplementation(libs.grpc.testing)
 }
 
