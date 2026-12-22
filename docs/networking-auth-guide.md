@@ -10,7 +10,7 @@ Network infrastructure lives in `:core:data` and `:core:common`. Feature modules
 
 ```mermaid
 flowchart LR
-    FeatureData[":feature:&lt;name&gt;:data<br/>Api + RemoteDataSourceImpl"] --> CoreData[":core:data<br/>NetworkModule + RemoteDataSource"]
+    FeatureData[":feature:&lt;name&gt;:data<br/>Api + RemoteDataSourceImpl"] --> CoreData[":core:data<br/>NetworkModule + RestRemoteDataSource"]
     CoreData --> CoreCommon[":core:common<br/>ApiResponseBody + ApiException"]
     AuthData[":feature:auth:data<br/>TokenProviderImpl + AuthPreferences"] -. "@Binds TokenProvider" .-> CoreData
     SettingsData[":feature:settings:data<br/>SettingsAppLanguageProviderImpl"] -. "@Binds AppLanguageProvider" .-> CoreData
@@ -18,8 +18,8 @@ flowchart LR
 
 | Module | Package | Responsibility |
 | --- | --- | --- |
-| `:core:common` | `com.example.upk.core.common.{network,errors}` | `ApiResponseBody`, `ApiException`, `FieldError`, `EmptyResponseBodyException`, `EmptyErrorBodyException`, `NonJsonFormatException`, `@ApplicationScope` |
-| `:core:data` | `com.example.upk.core.data.remote` | `NetworkModule`, qualifiers (`@AuthenticatedRetrofit`, `@UnauthenticatedRetrofit`), `RemoteDataSource`, `ApiResponse`, `AuthInterceptor`, `TokenAuthenticator`, `AcceptLanguageInterceptor`, `TokenProvider`, `AppLanguageProvider` |
+| `:core:common` | `com.example.upk.core.common.{network,errors}` | `ApiResponseBody`, `ApiException`, `FieldError`, `EmptyResponseBodyException`, `EmptyErrorBodyException`, `NonJsonFormatException`, `@ApplicationScope`, `@IoDispatcher` |
+| `:core:data` | `com.example.upk.core.data.remote` | `NetworkModule`, qualifiers (`@AuthenticatedRetrofit`, `@UnauthenticatedRetrofit`), `RestRemoteDataSource`, `ApiResponse`, `AuthInterceptor`, `TokenAuthenticator`, `TokenRefreshCoordinator`, `AcceptLanguageInterceptor`, `TokenProvider`, `AppLanguageProvider` |
 | `:feature:auth:data` | `com.example.upk.auth.data` | `TokenProviderImpl`, `AuthApi` (on `@UnauthenticatedRetrofit`), `AuthRemoteDataSource`, `AuthLocalDataSource`, Proto DataStore (`auth_preferences.pb`) |
 | `:feature:settings:data` | `com.example.upk.settings.data.language` | `SettingsAppLanguageProviderImpl` + `@Volatile LanguageSnapshot` feeding `Accept-Language` without blocking OkHttp threads |
 
@@ -50,8 +50,8 @@ Request (AuthenticatedOkHttpClient)
  └── Server returns 401
       └── TokenAuthenticator.authenticate()
            ├── Retry count > 2? -> return null (stop infinite loop)
-           └── synchronized(this)
-                ├── currentToken != requestToken? -> another thread already refreshed; reuse it
+           └── TokenRefreshCoordinator.refreshTokenBlocking(requestToken) (shared ReentrantLock)
+                ├── currentToken != requestToken? -> another caller already refreshed; reuse it
                 └── else -> tokenProvider.refreshToken()
                      ├── Success -> save new tokens to Proto DataStore, retry with new Bearer token
                      └── Null/Failure -> tokenProvider.clearTokens(), return null
@@ -62,15 +62,16 @@ Request (AuthenticatedOkHttpClient)
 | File | Role |
 | --- | --- |
 | `AuthInterceptor.kt` | Reads `tokenProvider.getAccessToken()` and attaches `Authorization: Bearer <token>` when non-empty |
-| `TokenAuthenticator.kt` | Handles HTTP `401` with double-checked locking (`synchronized(this)`), caps retries at 2 prior responses, and clears tokens if refresh fails |
+| `TokenAuthenticator.kt` | Handles HTTP `401`, caps retries at 2 prior responses, and delegates refresh/clear coordination to `TokenRefreshCoordinator` |
+| `TokenRefreshCoordinator.kt` | Single shared `ReentrantLock` coordinating double-checked token refresh and `clearTokens()` across REST (blocking) and coroutine/gRPC (`@IoDispatcher`) callers |
 | `TokenProvider.kt` | Synchronous contract (`getAccessToken`, `refreshToken`, `clearTokens`) consumed by OkHttp |
 | `TokenProviderImpl.kt` | Bridges OkHttp's synchronous callbacks to Proto DataStore (`auth_preferences.pb`) and `AuthRemoteDataSource.refreshToken(...)` |
 
 ---
 
-## 4. `RemoteDataSource` & Standard Error Mapping
+## 4. `RestRemoteDataSource` & Standard Error Mapping
 
-Every remote data source extends `RemoteDataSource(json)` and calls one of three helper methods depending on what the endpoint returns:
+Every Retrofit remote data source extends `RestRemoteDataSource(json)` and calls one of three helper methods depending on what the endpoint returns:
 
 | Method | Return Type | When to Use |
 | --- | --- | --- |
@@ -103,7 +104,7 @@ Both `@AuthenticatedOkHttpClient` and `@UnauthenticatedOkHttpClient` install `Ac
 
 ### Step 1: Define the Retrofit API returning `Response<ResponseBody>`
 
-`RemoteDataSource` decodes the JSON envelope itself, so Retrofit service methods return `Response<ResponseBody>`:
+`RestRemoteDataSource` decodes the JSON envelope itself, so Retrofit service methods return `Response<ResponseBody>`:
 
 ```kotlin
 interface ProfileApi {
@@ -126,14 +127,14 @@ object ProfileApiModule {
 }
 ```
 
-### Step 3: Extend `RemoteDataSource`
+### Step 3: Extend `RestRemoteDataSource`
 
 ```kotlin
 @Singleton
 class ProfileRemoteDataSourceImpl @Inject constructor(
     private val profileApi: ProfileApi,
     json: Json,
-) : RemoteDataSource(json), ProfileRemoteDataSource {
+) : RestRemoteDataSource(json), ProfileRemoteDataSource {
 
     override suspend fun getProfile(): Result<ProfileDto> =
         execute { profileApi.getProfile() }
@@ -144,7 +145,7 @@ class ProfileRemoteDataSourceImpl @Inject constructor(
 
 ## 7. Conventions & Gotchas
 
-- **Always return `Response<ResponseBody>` in Retrofit interfaces:** Returning a DTO directly bypasses `RemoteDataSource`'s `ApiResponseBody` envelope decoding and error mapping.
+- **Always return `Response<ResponseBody>` in Retrofit interfaces:** Returning a DTO directly bypasses `RestRemoteDataSource`'s `ApiResponseBody` envelope decoding and error mapping.
 - **Pick the right Retrofit qualifier:** Auth/public endpoints must use `@UnauthenticatedRetrofit`; user-authenticated endpoints use `@AuthenticatedRetrofit`.
 - **Never hardcode `API_URL`:** `NetworkModule` reads `BuildConfig.API_URL` populated from `secrets.properties` via `upk.secrets`.
 - **No sensitive logging in release:** Keep OkHttp logging at `BASIC` or lower in release builds; never log `Authorization` headers or tokens.

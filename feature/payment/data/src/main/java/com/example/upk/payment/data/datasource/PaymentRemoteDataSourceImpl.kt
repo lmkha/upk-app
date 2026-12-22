@@ -1,6 +1,6 @@
 package com.example.upk.payment.data.datasource
 
-import com.example.upk.core.data.remote.RemoteDataSource
+import com.example.upk.core.data.remote.RestRemoteDataSource
 import com.example.upk.payment.data.api.PaymentApi
 import com.example.upk.payment.data.dto.PaymentProviderDto
 import com.example.upk.payment.data.dto.CreateBindingRequest
@@ -13,7 +13,7 @@ import javax.inject.Singleton
 class PaymentRemoteDataSourceImpl @Inject constructor(
     private val paymentApi: PaymentApi,
     json: Json
-): RemoteDataSource(json), PaymentRemoteDataSource {
+) : RestRemoteDataSource(json), PaymentRemoteDataSource {
     override suspend fun createBinding(): Result<CreatePaymentBindingDto> {
         return execute { paymentApi.createBinding(CreateBindingRequest()) }
     }

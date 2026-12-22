@@ -3,6 +3,8 @@ package com.example.upk.core.data.remote.interceptor
 import com.example.upk.core.data.remote.FakeTokenProvider
 import com.example.upk.core.data.remote.OkHttpTestSupport.fakeResponse
 import com.example.upk.core.data.remote.OkHttpTestSupport.request
+import com.example.upk.core.data.remote.TokenRefreshCoordinator
+import kotlinx.coroutines.Dispatchers
 import okhttp3.Response
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -16,6 +18,9 @@ import org.junit.Test
  */
 class TokenAuthenticatorTest {
 
+    private fun authenticator(tokenProvider: FakeTokenProvider): TokenAuthenticator =
+        TokenAuthenticator(TokenRefreshCoordinator(tokenProvider, Dispatchers.Unconfined))
+
     private fun unauthorized(token: String?, priorResponse: Response? = null): Response {
         val request = request {
             if (token != null) header("Authorization", "Bearer $token")
@@ -28,7 +33,7 @@ class TokenAuthenticatorTest {
     @Test
     fun `refreshes token and retries with the new token when request used the current token`() {
         val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "new")
-        val authenticator = TokenAuthenticator(tokenProvider)
+        val authenticator = authenticator(tokenProvider)
 
         val retry = authenticator.authenticate(null, unauthorized(token = "old"))
 
@@ -42,7 +47,7 @@ class TokenAuthenticatorTest {
     fun `reuses a token already refreshed by another call without refreshing again`() {
         // Another request already refreshed: provider holds "new" while this request still sent "old".
         val tokenProvider = FakeTokenProvider(token = "new", refreshResult = "newer")
-        val authenticator = TokenAuthenticator(tokenProvider)
+        val authenticator = authenticator(tokenProvider)
 
         val retry = authenticator.authenticate(null, unauthorized(token = "old"))
 
@@ -53,7 +58,7 @@ class TokenAuthenticatorTest {
     @Test
     fun `refreshes when the request carried no Authorization header and no token is stored`() {
         val tokenProvider = FakeTokenProvider(token = null, refreshResult = "new")
-        val authenticator = TokenAuthenticator(tokenProvider)
+        val authenticator = authenticator(tokenProvider)
 
         val retry = authenticator.authenticate(null, unauthorized(token = null))
 
@@ -65,7 +70,7 @@ class TokenAuthenticatorTest {
     fun `uses stored token without refreshing when request had no Authorization header`() {
         // Documents current behavior: a stored token differs from the (absent) request token.
         val tokenProvider = FakeTokenProvider(token = "stored", refreshResult = "new")
-        val authenticator = TokenAuthenticator(tokenProvider)
+        val authenticator = authenticator(tokenProvider)
 
         val retry = authenticator.authenticate(null, unauthorized(token = null))
 
@@ -78,7 +83,7 @@ class TokenAuthenticatorTest {
     @Test
     fun `clears tokens and gives up when refresh fails`() {
         val tokenProvider = FakeTokenProvider(token = "old", refreshResult = null)
-        val authenticator = TokenAuthenticator(tokenProvider)
+        val authenticator = authenticator(tokenProvider)
 
         val retry = authenticator.authenticate(null, unauthorized(token = "old"))
 
@@ -91,7 +96,7 @@ class TokenAuthenticatorTest {
     @Test
     fun `retries when there is one prior 401`() {
         val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "new")
-        val authenticator = TokenAuthenticator(tokenProvider)
+        val authenticator = authenticator(tokenProvider)
         val first = unauthorized(token = "old")
         val second = unauthorized(token = "old", priorResponse = first)
 
@@ -103,7 +108,7 @@ class TokenAuthenticatorTest {
     @Test
     fun `gives up after two prior 401 responses to avoid an infinite loop`() {
         val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "new")
-        val authenticator = TokenAuthenticator(tokenProvider)
+        val authenticator = authenticator(tokenProvider)
         val first = unauthorized(token = "old")
         val second = unauthorized(token = "old", priorResponse = first)
         val third = unauthorized(token = "old", priorResponse = second)
@@ -118,7 +123,7 @@ class TokenAuthenticatorTest {
     @Test
     fun `retry request keeps url and other headers`() {
         val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "new")
-        val authenticator = TokenAuthenticator(tokenProvider)
+        val authenticator = authenticator(tokenProvider)
         val original = request {
             header("Authorization", "Bearer old")
             header("X-Trace", "t1")

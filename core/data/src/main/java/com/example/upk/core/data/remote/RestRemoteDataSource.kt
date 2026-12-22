@@ -23,7 +23,7 @@ import retrofit2.Response
  * - [executeRaw]: When the endpoint does not return the standard [ApiResponseBody] JSON envelope
  *   (e.g., file downloads, binary streams, or plain text).
  */
-abstract class RemoteDataSource(protected val json: Json) {
+abstract class RestRemoteDataSource(protected val json: Json) {
 
     /**
      * Executes [request], decodes the [ApiResponseBody.Success] envelope, and returns the unwrapped

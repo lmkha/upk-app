@@ -32,12 +32,12 @@ import java.io.IOException
  * Responses are built with retrofit2.Response.success/error, exactly what a Retrofit API
  * interface would return.
  */
-class RemoteDataSourceTest {
+class RestRemoteDataSourceTest {
 
     @Serializable
     data class UserDto(val id: Int, val name: String)
 
-    private class TestRemoteDataSource : RemoteDataSource(CoreCommonModule.provideJson()) {
+    private class TestRestRemoteDataSource : RestRemoteDataSource(CoreCommonModule.provideJson()) {
         suspend fun fetchUser(request: suspend () -> Response<ResponseBody>): Result<UserDto> =
             execute { request() }
 
@@ -57,7 +57,7 @@ class RemoteDataSourceTest {
         ): Result<Response<ResponseBody>> = executeRaw { request() }
     }
 
-    private val dataSource = TestRemoteDataSource()
+    private val dataSource = TestRestRemoteDataSource()
     private val jsonType = "application/json".toMediaType()
 
     private fun ok(
