@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package google.rpc;
+
+option java_package = "com.google.rpc";
+option java_multiple_files = true;
+option java_outer_classname = "ErrorDetailsProto";
+
+// Subset of Google's standard error_details.proto matching upstream field
+// numbers and type URLs (`type.googleapis.com/google.rpc.*`), compiled with
+// protobuf-lite for Android.
+
+// Describes the cause of an error with structured details.
+message ErrorInfo {
+  // A short snake_case / UPPER_SNAKE_CASE identifier for the error reason.
+  string reason = 1;
+
+  // Logical grouping to which the reason belongs (e.g. service domain).
+  string domain = 2;
+
+  // Additional structured details about this error.
+  map<string, string> metadata = 3;
+}
+
+// Describes validation violations in a client request.
+message BadRequest {
+  // A message type used to describe a single bad request field.
+  message FieldViolation {
+    // A path leading to the invalid field in the request body.
+    string field = 1;
+
+    // A description of why the request element is bad.
+    string description = 2;
+
+    // Optional UPPER_SNAKE_CASE machine-readable reason code.
+    string reason = 3;
+
+    // Optional consumer-safe localized error message.
+    LocalizedMessage localized_message = 4;
+  }
+
+  // Describes all violations in a client request.
+  repeated FieldViolation field_violations = 1;
+}
+
+// Provides a localized error message that is safe to return to the user.
+message LocalizedMessage {
+  // The locale used following BCP 47 (e.g. "en-US", "vi-VN").
+  string locale = 1;
+
+  // The localized error message in the above locale.
+  string message = 2;
+}
