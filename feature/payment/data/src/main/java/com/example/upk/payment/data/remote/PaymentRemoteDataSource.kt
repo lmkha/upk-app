@@ -1,7 +1,4 @@
-package com.example.upk.payment.data.datasource
-
-import com.example.upk.payment.data.dto.PaymentProviderDto
-import com.example.upk.payment.data.dto.CreatePaymentBindingDto
+package com.example.upk.payment.data.remote
 
 interface PaymentRemoteDataSource {
     suspend fun createBinding(): Result<CreatePaymentBindingDto>

@@ -38,5 +38,10 @@ dependencies {
 
     implementation(project(":core:common"))
     implementation(project(":core:data"))
+    implementation(project(":core:grpc-proto"))
     implementation(project(":feature:payment:domain"))
+
+    testImplementation(platform(libs.grpc.bom))
+    testImplementation(libs.grpc.inprocess)
+    testImplementation(libs.grpc.testing)
 }

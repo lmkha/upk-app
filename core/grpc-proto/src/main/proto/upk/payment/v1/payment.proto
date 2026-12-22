@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package upk.payment.v1;
+
+option java_package = "com.example.upk.core.grpcproto.payment.v1";
+option java_multiple_files = true;
+option java_outer_classname = "PaymentProto";
+
+// Payment RPC contract shared with the backend.
+service PaymentService {
+  // Creates a payment binding session for the requested method and user.
+  rpc CreateBinding(CreateBindingRequest) returns (CreateBindingResponse);
+
+  // Lists payment providers currently available to the client.
+  rpc GetAvailablePaymentProviders(GetAvailablePaymentProvidersRequest) returns (GetAvailablePaymentProvidersResponse);
+}
+
+message CreateBindingRequest {
+  string method = 1;
+  string user_id = 2;
+  string email = 3;
+  string binding_type = 4;
+  string binding_mode = 5;
+  string device_type = 6;
+  bool is_default = 7;
+}
+
+message CreateBindingResponse {
+  string customer_id = 1;
+  string client_secret = 2;
+  string ephemeral_key_secret = 3;
+}
+
+message GetAvailablePaymentProvidersRequest {}
+
+message PaymentProvider {
+  string id = 1;
+  string name = 2;
+  string code = 3;
+  string logo = 4;
+  int32 priority = 5;
+  bool is_default = 6;
+  string description = 7;
+  string status = 8;
+}
+
+message GetAvailablePaymentProvidersResponse {
+  repeated PaymentProvider providers = 1;
+}

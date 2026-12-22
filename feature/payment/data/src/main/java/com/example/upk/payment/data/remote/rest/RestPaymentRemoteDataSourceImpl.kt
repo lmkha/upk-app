@@ -1,19 +1,19 @@
-package com.example.upk.payment.data.datasource
+package com.example.upk.payment.data.remote.rest
 
 import com.example.upk.core.data.remote.rest.RestRemoteDataSource
-import com.example.upk.payment.data.api.PaymentApi
-import com.example.upk.payment.data.dto.PaymentProviderDto
-import com.example.upk.payment.data.dto.CreateBindingRequest
-import com.example.upk.payment.data.dto.CreatePaymentBindingDto
+import com.example.upk.payment.data.remote.CreatePaymentBindingDto
+import com.example.upk.payment.data.remote.PaymentProviderDto
+import com.example.upk.payment.data.remote.PaymentRemoteDataSource
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class PaymentRemoteDataSourceImpl @Inject constructor(
+class RestPaymentRemoteDataSourceImpl @Inject constructor(
     private val paymentApi: PaymentApi,
-    json: Json
+    json: Json,
 ) : RestRemoteDataSource(json), PaymentRemoteDataSource {
+
     override suspend fun createBinding(): Result<CreatePaymentBindingDto> {
         return execute { paymentApi.createBinding(CreateBindingRequest()) }
     }
