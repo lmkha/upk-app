@@ -15,8 +15,8 @@ import io.grpc.StatusRuntimeException
 
 /**
  * Maps gRPC failures to [ApiException] using the Google Rich Error Model carried in the
- * `grpc-status-details-bin` binary trailer, falling back to [GrpcStatus.Code.name] and
- * [GrpcStatus.getDescription] when structured details are absent or malformed.
+ * `grpc-status-details-bin` binary trailer, falling back to `io.grpc.Status.Code.name` and
+ * `io.grpc.Status.description` when structured details are absent or malformed.
  */
 object GrpcErrorMapper {
 
