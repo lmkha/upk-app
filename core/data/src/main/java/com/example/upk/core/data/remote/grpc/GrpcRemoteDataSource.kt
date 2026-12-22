@@ -1,5 +1,6 @@
 package com.example.upk.core.data.remote.grpc
 
+import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
 import io.grpc.Metadata
 import io.grpc.Status
@@ -52,7 +53,10 @@ abstract class GrpcRemoteDataSource(
                 status.code == Status.Code.UNAUTHENTICATED &&
                 tokenRefreshCoordinator != null
             ) {
-                val newToken = tokenRefreshCoordinator.refreshToken(failedAccessToken)
+                val newToken = tokenRefreshCoordinator.refreshToken(
+                    failedAccessToken = failedAccessToken,
+                    transport = AuthTransport.GRPC,
+                )
                 if (newToken != null) {
                     return executeWithoutRetry(request)
                 }
@@ -96,7 +100,10 @@ abstract class GrpcRemoteDataSource(
                 status.code == Status.Code.UNAUTHENTICATED &&
                 tokenRefreshCoordinator != null
             ) {
-                val newToken = tokenRefreshCoordinator.refreshToken(failedAccessToken)
+                val newToken = tokenRefreshCoordinator.refreshToken(
+                    failedAccessToken = failedAccessToken,
+                    transport = AuthTransport.GRPC,
+                )
                 if (newToken != null) {
                     try {
                         emitAll(request())

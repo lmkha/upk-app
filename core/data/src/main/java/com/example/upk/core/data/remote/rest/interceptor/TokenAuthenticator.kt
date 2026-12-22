@@ -1,5 +1,6 @@
 package com.example.upk.core.data.remote.rest.interceptor
 
+import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
 import okhttp3.Authenticator
 import okhttp3.Request
@@ -19,7 +20,10 @@ class TokenAuthenticator @Inject constructor(
         }
 
         val requestToken = response.request.header("Authorization")?.removePrefix("Bearer ")
-        val newToken = tokenRefreshCoordinator.refreshTokenBlocking(requestToken) ?: return null
+        val newToken = tokenRefreshCoordinator.refreshTokenBlocking(
+            failedAccessToken = requestToken,
+            transport = AuthTransport.REST,
+        ) ?: return null
 
         return response.request.newBuilder()
             .header("Authorization", "Bearer $newToken")

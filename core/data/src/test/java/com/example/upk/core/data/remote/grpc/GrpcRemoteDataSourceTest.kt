@@ -1,6 +1,7 @@
 package com.example.upk.core.data.remote.grpc
 
 import com.example.upk.core.common.network.ApiException
+import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.FakeTokenProvider
 import com.example.upk.core.data.remote.TokenProvider
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
@@ -157,6 +158,7 @@ class GrpcRemoteDataSourceTest {
         assertEquals("retried-ok", result.getOrThrow())
         assertEquals(2, attempts)
         assertEquals(1, tokenProvider.refreshCallCount)
+        assertEquals(AuthTransport.GRPC, tokenProvider.lastRefreshTransport)
         assertEquals(0, tokenProvider.clearCallCount)
     }
 
@@ -347,6 +349,7 @@ class GrpcRemoteDataSourceTest {
             assertEquals(listOf("a", "b"), items)
             assertEquals(2, attempts)
             assertEquals(1, tokenProvider.refreshCallCount)
+            assertEquals(AuthTransport.GRPC, tokenProvider.lastRefreshTransport)
         }
 
     @Test
@@ -438,7 +441,7 @@ class GrpcRemoteDataSourceTest {
 
         override fun getAccessToken(): String? = currentToken
 
-        override fun refreshToken(): String? {
+        override fun refreshToken(transport: AuthTransport): String? {
             refreshCalls.incrementAndGet()
             onRefreshStarted()
             currentToken = refreshResult

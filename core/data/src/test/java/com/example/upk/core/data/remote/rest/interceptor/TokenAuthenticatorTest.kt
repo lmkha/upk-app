@@ -1,5 +1,6 @@
 package com.example.upk.core.data.remote.rest.interceptor
 
+import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.FakeTokenProvider
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
 import com.example.upk.core.data.remote.rest.OkHttpTestSupport.fakeResponse
@@ -40,6 +41,7 @@ class TokenAuthenticatorTest {
         assertNotNull(retry)
         assertEquals("Bearer new", retry!!.header("Authorization"))
         assertEquals(1, tokenProvider.refreshCallCount)
+        assertEquals(AuthTransport.REST, tokenProvider.lastRefreshTransport)
         assertEquals(0, tokenProvider.clearCallCount)
     }
 
