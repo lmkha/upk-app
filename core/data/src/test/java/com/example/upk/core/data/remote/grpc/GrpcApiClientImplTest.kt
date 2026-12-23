@@ -5,11 +5,17 @@ import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.FakeTokenProvider
 import com.example.upk.core.data.remote.TokenProvider
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
+import com.example.upk.core.data.remote.grpc.interceptor.GrpcAuthInterceptor
 import com.google.protobuf.Any as ProtoAny
 import com.google.rpc.ErrorInfo
 import com.google.rpc.Status as RpcStatus
+import io.grpc.CallOptions
+import io.grpc.Channel
+import io.grpc.ClientCall
 import io.grpc.Metadata
+import io.grpc.MethodDescriptor
 import io.grpc.Status as GrpcStatus
+import io.grpc.kotlin.AbstractCoroutineStub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
@@ -23,6 +29,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -43,7 +50,7 @@ class GrpcApiClientImplTest {
     fun `execute returns success value`() = runBlocking {
         val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
-        val result = client.execute { "ok" }
+        val result = client.execute(TestStub()) { "ok" }
 
         assertEquals("ok", result.getOrThrow())
     }
@@ -66,7 +73,7 @@ class GrpcApiClientImplTest {
             put(GrpcErrorMapper.STATUS_DETAILS_KEY, rpcStatus.toByteArray())
         }
 
-        val result = client.execute<String> {
+        val result = client.execute<TestStub, String>(TestStub()) {
             throw GrpcStatus.NOT_FOUND.asException(trailers)
         }
 
@@ -79,7 +86,7 @@ class GrpcApiClientImplTest {
     fun `execute maps StatusRuntimeException fallback into ApiException`() = runBlocking {
         val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
-        val result = client.execute<String> {
+        val result = client.execute<TestStub, String>(TestStub()) {
             throw GrpcStatus.UNAVAILABLE.withDescription("Service down").asRuntimeException()
         }
 
@@ -93,7 +100,7 @@ class GrpcApiClientImplTest {
         val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
         val io = IOException("socket closed")
 
-        val result = client.execute<String> { throw io }
+        val result = client.execute<TestStub, String>(TestStub()) { throw io }
 
         assertSame(io, result.exceptionOrNull())
     }
@@ -102,7 +109,7 @@ class GrpcApiClientImplTest {
     fun `execute rethrows CancellationException when coroutine is cancelled`() = runBlocking {
         val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
         val deferred = async {
-            client.execute<String> {
+            client.execute<TestStub, String>(TestStub()) {
                 this@async.cancel()
                 throw CancellationException("cancelled")
             }
@@ -121,7 +128,7 @@ class GrpcApiClientImplTest {
         runBlocking {
             val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
-            val result = client.execute<String> { throw CancellationException("spurious") }
+            val result = client.execute<TestStub, String>(TestStub()) { throw CancellationException("spurious") }
 
             assertTrue(result.exceptionOrNull() is CancellationException)
         }
@@ -138,7 +145,7 @@ class GrpcApiClientImplTest {
         )
         var attempts = 0
 
-        val result = client.execute {
+        val result = client.execute(TestStub()) {
             attempts++
             if (attempts == 1) {
                 throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
@@ -163,7 +170,7 @@ class GrpcApiClientImplTest {
         )
         var attempts = 0
 
-        val result = client.execute<String> {
+        val result = client.execute<TestStub, String>(TestStub()) {
             attempts++
             val message = if (attempts == 1) "first failure" else "second failure"
             throw GrpcStatus.UNAUTHENTICATED.withDescription(message).asException()
@@ -186,7 +193,7 @@ class GrpcApiClientImplTest {
         )
         var attempts = 0
 
-        val result = client.execute<String> {
+        val result = client.execute<TestStub, String>(TestStub()) {
             attempts++
             throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
         }
@@ -206,7 +213,7 @@ class GrpcApiClientImplTest {
         )
         var attempts = 0
 
-        val result = client.execute<String> {
+        val result = client.execute<TestStub, String>(TestStub()) {
             attempts++
             throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
         }
@@ -226,7 +233,7 @@ class GrpcApiClientImplTest {
         )
         var attempts = 0
 
-        val result = client.execute<String> {
+        val result = client.execute<TestStub, String>(TestStub()) {
             attempts++
             throw GrpcStatus.PERMISSION_DENIED.withDescription("forbidden").asException()
         }
@@ -258,7 +265,7 @@ class GrpcApiClientImplTest {
                 bothStarted.countDown()
                 bothStarted.await(5, TimeUnit.SECONDS)
                 var attempts = 0
-                client.execute {
+                client.execute(TestStub()) {
                     attempts++
                     if (attempts == 1) throw GrpcStatus.UNAUTHENTICATED.asException()
                     "first-ok"
@@ -268,7 +275,7 @@ class GrpcApiClientImplTest {
                 bothStarted.countDown()
                 bothStarted.await(5, TimeUnit.SECONDS)
                 var attempts = 0
-                client.execute {
+                client.execute(TestStub()) {
                     attempts++
                     if (attempts == 1) throw GrpcStatus.UNAUTHENTICATED.asException()
                     "second-ok"
@@ -289,7 +296,7 @@ class GrpcApiClientImplTest {
     fun `executeStream emits all items on success`() = runBlocking {
         val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
-        val items = client.executeStream {
+        val items = client.executeStream(TestStub()) {
             flow {
                 emit(1)
                 emit(2)
@@ -305,7 +312,7 @@ class GrpcApiClientImplTest {
         val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
         try {
-            client.executeStream<Int> {
+            client.executeStream<TestStub, Int>(TestStub()) {
                 flow { throw GrpcStatus.INTERNAL.withDescription("boom").asException() }
             }.toList()
             fail("expected ApiException")
@@ -321,7 +328,7 @@ class GrpcApiClientImplTest {
         val io = IOException("stream closed")
 
         try {
-            client.executeStream<Int> {
+            client.executeStream<TestStub, Int>(TestStub()) {
                 flow { throw io }
             }.toList()
             fail("expected IOException")
@@ -341,7 +348,7 @@ class GrpcApiClientImplTest {
             )
             var attempts = 0
 
-            val items = client.executeStream {
+            val items = client.executeStream(TestStub()) {
                 attempts++
                 flow {
                     if (attempts == 1) {
@@ -369,7 +376,7 @@ class GrpcApiClientImplTest {
         var attempts = 0
 
         try {
-            client.executeStream<String> {
+            client.executeStream<TestStub, String>(TestStub()) {
                 attempts++
                 flow {
                     val message = if (attempts == 1) "first failure" else "second failure"
@@ -398,7 +405,7 @@ class GrpcApiClientImplTest {
         var attempts = 0
 
         try {
-            client.executeStream {
+            client.executeStream(TestStub()) {
                 attempts++
                 flow {
                     emit("first")
@@ -425,7 +432,7 @@ class GrpcApiClientImplTest {
         var attempts = 0
 
         try {
-            client.executeStream<String> {
+            client.executeStream<TestStub, String>(TestStub()) {
                 attempts++
                 flow { throw GrpcStatus.UNAUTHENTICATED.asException() }
             }.toList()
@@ -441,7 +448,7 @@ class GrpcApiClientImplTest {
     fun `executeStream rethrows CancellationException when coroutine is cancelled`() = runBlocking {
         val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
         val deferred = async {
-            client.executeStream<String> {
+            client.executeStream<TestStub, String>(TestStub()) {
                 flow {
                     this@async.cancel()
                     throw CancellationException("cancelled stream")
@@ -486,7 +493,7 @@ class GrpcApiClientImplTest {
                 tokenRefreshCoordinator = coordinator,
             )
 
-            val result = client.execute {
+            val result = client.execute(TestStub()) {
                 requestThread = Thread.currentThread()
                 "ok"
             }
@@ -530,7 +537,7 @@ class GrpcApiClientImplTest {
             )
             val collected = mutableListOf<String>()
 
-            client.executeStream {
+            client.executeStream(TestStub()) {
                 flow {
                     upstreamThread = Thread.currentThread()
                     emit("a")
@@ -549,6 +556,122 @@ class GrpcApiClientImplTest {
         } finally {
             executor.shutdownNow()
         }
+    }
+
+    // ---------- Stub auth preparation ----------
+
+    @Test
+    fun `execute attaches auth interceptor to stub without mutating original stub`() = runBlocking {
+        val authInterceptor = GrpcAuthInterceptor(FakeTokenProvider(token = "abc123"))
+        val authClient = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            authInterceptor = authInterceptor,
+            tokenRefreshCoordinator = null,
+        )
+
+        GrpcTestSupport.withEchoServer { managedChannel, callEchoOn ->
+            val originalStub = TestStub(channel = managedChannel)
+            var receivedStub: TestStub? = null
+
+            val sent = authClient.execute(originalStub) { stub ->
+                receivedStub = stub
+                callEchoOn(stub.channel)
+            }.getOrThrow()
+
+            val effectiveStub = checkNotNull(receivedStub)
+            assertNotSame(originalStub, effectiveStub)
+            assertEquals("Bearer abc123", sent.get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
+            assertNull(callEchoOn(originalStub.channel).get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
+        }
+    }
+
+    @Test
+    fun `execute leaves stub unauthenticated when authInterceptor is null`() = runBlocking {
+        val unauthClient = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            authInterceptor = null,
+            tokenRefreshCoordinator = null,
+        )
+
+        GrpcTestSupport.withEchoServer { managedChannel, callEchoOn ->
+            val originalStub = TestStub(channel = managedChannel)
+            var receivedStub: TestStub? = null
+
+            val sent = unauthClient.execute(originalStub) { stub ->
+                receivedStub = stub
+                callEchoOn(stub.channel)
+            }.getOrThrow()
+
+            assertSame(originalStub, receivedStub)
+            assertNull(sent.get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
+        }
+    }
+
+    @Test
+    fun `executeStream attaches auth interceptor to stub without mutating original stub`() =
+        runBlocking {
+            val authInterceptor = GrpcAuthInterceptor(FakeTokenProvider(token = "abc123"))
+            val authClient = GrpcApiClientImpl(
+                ioDispatcher = ImmediateDispatcher(),
+                authInterceptor = authInterceptor,
+                tokenRefreshCoordinator = null,
+            )
+
+            GrpcTestSupport.withEchoServer { managedChannel, callEchoOn ->
+                val originalStub = TestStub(channel = managedChannel)
+                var receivedStub: TestStub? = null
+
+                val sent = authClient.executeStream(originalStub) { stub ->
+                    receivedStub = stub
+                    flow { emit(callEchoOn(stub.channel)) }
+                }.toList().single()
+
+                val effectiveStub = checkNotNull(receivedStub)
+                assertNotSame(originalStub, effectiveStub)
+                assertEquals("Bearer abc123", sent.get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
+                assertNull(callEchoOn(originalStub.channel).get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
+            }
+        }
+
+    @Test
+    fun `executeStream leaves stub unauthenticated when authInterceptor is null`() = runBlocking {
+        val unauthClient = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            authInterceptor = null,
+            tokenRefreshCoordinator = null,
+        )
+
+        GrpcTestSupport.withEchoServer { managedChannel, callEchoOn ->
+            val originalStub = TestStub(channel = managedChannel)
+            var receivedStub: TestStub? = null
+
+            val sent = unauthClient.executeStream(originalStub) { stub ->
+                receivedStub = stub
+                flow { emit(callEchoOn(stub.channel)) }
+            }.toList().single()
+
+            assertSame(originalStub, receivedStub)
+            assertNull(sent.get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
+        }
+    }
+
+    private object NoOpChannel : Channel() {
+        override fun <RequestT, ResponseT> newCall(
+            methodDescriptor: MethodDescriptor<RequestT, ResponseT>,
+            callOptions: CallOptions,
+        ): ClientCall<RequestT, ResponseT> {
+            throw UnsupportedOperationException("NoOpChannel does not support RPC calls")
+        }
+
+        override fun authority(): String = "noop"
+    }
+
+    private class TestStub(
+        channel: Channel = NoOpChannel,
+        callOptions: CallOptions = CallOptions.DEFAULT,
+    ) : AbstractCoroutineStub<TestStub>(channel, callOptions) {
+        override fun build(channel: Channel, callOptions: CallOptions): TestStub =
+            TestStub(channel, callOptions)
     }
 
     private class ImmediateDispatcher : CoroutineDispatcher() {

@@ -30,29 +30,9 @@ object GrpcModule {
     private const val KEEP_ALIVE_TIME_SECONDS = 30L
     private const val KEEP_ALIVE_TIMEOUT_SECONDS = 10L
 
-    @AuthenticatedGrpcChannel
     @Provides
     @Singleton
-    fun provideAuthenticatedGrpcChannel(
-        authInterceptor: GrpcAuthInterceptor,
-        acceptLanguageInterceptor: GrpcAcceptLanguageInterceptor,
-    ): ManagedChannel {
-        val config = resolveChannelConfig(
-            host = BuildConfig.GRPC_HOST,
-            rawPort = BuildConfig.GRPC_PORT,
-            rawUseTls = BuildConfig.GRPC_USE_TLS,
-            isDebug = BuildConfig.DEBUG,
-        )
-        return buildChannel(
-            config = config,
-            interceptors = listOf(acceptLanguageInterceptor, authInterceptor),
-        )
-    }
-
-    @UnauthenticatedGrpcChannel
-    @Provides
-    @Singleton
-    fun provideUnauthenticatedGrpcChannel(
+    fun provideGrpcChannel(
         acceptLanguageInterceptor: GrpcAcceptLanguageInterceptor,
     ): ManagedChannel {
         val config = resolveChannelConfig(
@@ -72,9 +52,11 @@ object GrpcModule {
     @Singleton
     fun provideAuthenticatedGrpcApiClient(
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        authInterceptor: GrpcAuthInterceptor,
         tokenRefreshCoordinator: TokenRefreshCoordinator,
     ): GrpcApiClient = GrpcApiClientImpl(
         ioDispatcher = ioDispatcher,
+        authInterceptor = authInterceptor,
         tokenRefreshCoordinator = tokenRefreshCoordinator,
     )
 
@@ -85,6 +67,7 @@ object GrpcModule {
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
     ): GrpcApiClient = GrpcApiClientImpl(
         ioDispatcher = ioDispatcher,
+        authInterceptor = null,
         tokenRefreshCoordinator = null,
     )
 

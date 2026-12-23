@@ -2,18 +2,9 @@ package com.example.upk.core.data.remote.grpc.interceptor
 
 import com.example.upk.core.data.remote.FakeTokenProvider
 import com.example.upk.core.data.remote.grpc.GrpcTestSupport.executeThrough
-import com.example.upk.core.data.remote.grpc.SKIP_AUTH_CALL_OPTION
-import com.example.upk.core.data.remote.grpc.withoutAuth
-import io.grpc.CallOptions
-import io.grpc.Channel
 import io.grpc.Metadata
-import io.grpc.inprocess.InProcessChannelBuilder
-import io.grpc.inprocess.InProcessServerBuilder
-import io.grpc.kotlin.AbstractCoroutineStub
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GrpcAuthInterceptorTest {
@@ -88,51 +79,5 @@ class GrpcAuthInterceptorTest {
         val sent = executeThrough(interceptor)
 
         assertEquals("Bearer new", sent.get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
-    }
-
-    @Test
-    fun `skips authorization metadata when skip auth call option is enabled`() {
-        val interceptor = GrpcAuthInterceptor(FakeTokenProvider(token = "abc123"))
-        val initial = Metadata().apply {
-            put(traceKey, "t1")
-        }
-        val callOptions = CallOptions.DEFAULT.withOption(SKIP_AUTH_CALL_OPTION, true)
-
-        val sent = executeThrough(interceptor, initialHeaders = initial, callOptions = callOptions)
-
-        assertEquals("t1", sent.get(traceKey))
-        assertNull(sent.get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
-    }
-
-    @Test
-    fun `withoutAuth skips authorization metadata without mutating the original stub`() {
-        val interceptor = GrpcAuthInterceptor(FakeTokenProvider(token = "abc123"))
-        val channel = InProcessChannelBuilder.forName(InProcessServerBuilder.generateName())
-            .directExecutor()
-            .build()
-
-        try {
-            val stub = TestStub(channel)
-            val publicStub = stub.withoutAuth()
-
-            assertFalse(stub.callOptions.getOption(SKIP_AUTH_CALL_OPTION))
-            assertTrue(publicStub.callOptions.getOption(SKIP_AUTH_CALL_OPTION))
-
-            val publicHeaders = executeThrough(interceptor, callOptions = publicStub.callOptions)
-            val authHeaders = executeThrough(interceptor, callOptions = stub.callOptions)
-
-            assertNull(publicHeaders.get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
-            assertEquals("Bearer abc123", authHeaders.get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
-        } finally {
-            channel.shutdownNow()
-        }
-    }
-
-    private class TestStub(
-        channel: Channel,
-        callOptions: CallOptions = CallOptions.DEFAULT,
-    ) : AbstractCoroutineStub<TestStub>(channel, callOptions) {
-        override fun build(channel: Channel, callOptions: CallOptions): TestStub =
-            TestStub(channel, callOptions)
     }
 }

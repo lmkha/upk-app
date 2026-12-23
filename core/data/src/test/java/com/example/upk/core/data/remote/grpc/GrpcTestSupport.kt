@@ -6,6 +6,7 @@ import io.grpc.ClientCall
 import io.grpc.ClientInterceptor
 import io.grpc.ClientInterceptors
 import io.grpc.ForwardingClientCall
+import io.grpc.ManagedChannel
 import io.grpc.Metadata
 import io.grpc.MethodDescriptor
 import io.grpc.ServerCall
@@ -37,11 +38,9 @@ object GrpcTestSupport {
             .setResponseMarshaller(StringMarshaller)
             .build()
 
-    fun executeThrough(
-        interceptor: ClientInterceptor,
-        initialHeaders: Metadata = Metadata(),
-        callOptions: CallOptions = CallOptions.DEFAULT,
-    ): Metadata {
+    fun withEchoServer(
+        block: (managedChannel: ManagedChannel, callEchoOn: (Channel) -> Metadata) -> Unit,
+    ) {
         val capturedHeaders = AtomicReference<Metadata>()
         val serverName = InProcessServerBuilder.generateName()
 
@@ -77,6 +76,22 @@ object GrpcTestSupport {
             .directExecutor()
             .build()
 
+        try {
+            block(baseChannel) { channel ->
+                capturedHeaders.set(null)
+                ClientCalls.blockingUnaryCall(channel, ECHO_METHOD, CallOptions.DEFAULT, "ping")
+                checkNotNull(capturedHeaders.get()) { "Server interceptor was not reached" }
+            }
+        } finally {
+            baseChannel.shutdownNow()
+            server.shutdownNow()
+        }
+    }
+
+    fun executeThrough(
+        interceptor: ClientInterceptor,
+        initialHeaders: Metadata = Metadata(),
+    ): Metadata {
         val attachInitialHeaders = object : ClientInterceptor {
             override fun <ReqT, RespT> interceptCall(
                 method: MethodDescriptor<ReqT, RespT>,
@@ -93,21 +108,18 @@ object GrpcTestSupport {
             }
         }
 
-        // In gRPC, the last interceptor in the argument list runs first on outgoing calls, so
-        // attachInitialHeaders populates metadata before the interceptor under test sees it.
-        val interceptedChannel = ClientInterceptors.intercept(
-            baseChannel,
-            interceptor,
-            attachInitialHeaders,
-        )
-
-        return try {
-            ClientCalls.blockingUnaryCall(interceptedChannel, ECHO_METHOD, callOptions, "ping")
-            checkNotNull(capturedHeaders.get()) { "Server interceptor was not reached" }
-        } finally {
-            baseChannel.shutdownNow()
-            server.shutdownNow()
+        var captured: Metadata? = null
+        withEchoServer { baseChannel, callEchoOn ->
+            // In gRPC, the last interceptor in the argument list runs first on outgoing calls, so
+            // attachInitialHeaders populates metadata before the interceptor under test sees it.
+            val interceptedChannel = ClientInterceptors.intercept(
+                baseChannel,
+                interceptor,
+                attachInitialHeaders,
+            )
+            captured = callEchoOn(interceptedChannel)
         }
+        return checkNotNull(captured) { "Server interceptor was not reached" }
     }
 
     private object StringMarshaller : MethodDescriptor.Marshaller<String> {

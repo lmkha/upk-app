@@ -10,7 +10,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * gRPC implementation of [AuthRemoteDataSource] bound to the unauthenticated channel.
+ * gRPC implementation of [AuthRemoteDataSource] using the shared gRPC channel.
  *
  * Delegates execution to [GrpcApiClient] qualified with [UnauthenticatedGrpcApiClient] to avoid
  * Hilt dependency cycles and refresh recursion.
@@ -22,11 +22,11 @@ class GrpcAuthRemoteDataSourceImpl @Inject constructor(
 ) : AuthRemoteDataSource {
 
     override suspend fun refreshToken(refreshToken: String): Result<RefreshTokenDto> {
-        return grpcApiClient.execute {
+        return grpcApiClient.execute(authServiceStub) { stub ->
             val request = refreshTokenRequest {
                 this.refreshToken = refreshToken
             }
-            val response = authServiceStub.refreshToken(request)
+            val response = stub.refreshToken(request)
             check(response.accessToken.isNotBlank() && response.refreshToken.isNotBlank()) {
                 "RefreshToken response contained blank tokens"
             }
