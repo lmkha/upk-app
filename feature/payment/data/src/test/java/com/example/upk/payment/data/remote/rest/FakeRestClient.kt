@@ -1,15 +1,15 @@
-package com.example.upk.auth.data.remote.rest
+package com.example.upk.payment.data.remote.rest
 
 import com.example.upk.core.common.errors.EmptyResponseBodyException
 import com.example.upk.core.common.network.ApiResponseBody
 import com.example.upk.core.data.remote.rest.ApiResponse
-import com.example.upk.core.data.remote.rest.UnauthenticatedRestClient
+import com.example.upk.core.data.remote.rest.RestClient
 import okhttp3.ResponseBody
 import retrofit2.Response
 
-internal class FakeUnauthenticatedRestClient<A : Any>(
+internal class FakeRestClient<A : Any>(
     private val api: A,
-) : UnauthenticatedRestClient<A> {
+) : RestClient<A> {
 
     var executeCallCount: Int = 0
         private set

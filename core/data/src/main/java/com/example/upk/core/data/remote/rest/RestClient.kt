@@ -1,13 +1,21 @@
 package com.example.upk.core.data.remote.rest
 
+import com.example.upk.core.common.IoDispatcher
 import com.example.upk.core.common.network.ApiResponseBody
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.serialization.json.Json
 import okhttp3.ResponseBody
 import retrofit2.Response
+import retrofit2.Retrofit
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
- * Execution scope that exposes a typed Retrofit API [A] only inside lambda parameters, ensuring
- * every call passes through standardized envelope unwrapping, HTTP error mapping, coroutine
- * cancellation preservation, and IO offloading.
+ * Scoped REST client wrapping a single typed Retrofit API interface [A] bound to either
+ * `@AuthenticatedRetrofit` or `@UnauthenticatedRetrofit`. Because feature data sources hold only
+ * this client (never the raw Retrofit API interface), every call passes through standardized
+ * envelope unwrapping, HTTP error mapping, coroutine cancellation preservation, and IO offloading
+ * under a single compile-time auth policy.
  *
  * Choose the method matching the response shape and required metadata:
  * - [execute]: Default choice when only the unwrapped payload `T` is needed.
@@ -17,7 +25,7 @@ import retrofit2.Response
  * - [executeRaw]: When the endpoint does not return the standard [ApiResponseBody] JSON envelope
  *   (e.g., file downloads, binary streams, or plain text).
  */
-interface RestCallScope<A : Any> {
+interface RestClient<A : Any> {
 
     /**
      * Executes [request] against the scoped Retrofit API, unwraps the [ApiResponseBody.Success]
@@ -68,10 +76,36 @@ interface RestCallScope<A : Any> {
     ): Result<Response<ResponseBody>>
 }
 
-internal class RestCallScopeImpl<A : Any>(
+/**
+ * Creates [RestClient] instances backed by a single shared [RestCallRunner].
+ *
+ * Callers pass the `@AuthenticatedRetrofit` or `@UnauthenticatedRetrofit` instance into [create]
+ * so this factory never depends on auth interceptors or token providers, preventing circular Hilt
+ * dependencies for auth services.
+ */
+@Singleton
+class RestClientFactory @Inject constructor(
+    json: Json,
+    @IoDispatcher ioDispatcher: CoroutineDispatcher,
+) {
+    private val runner = RestCallRunner(
+        json = json,
+        ioDispatcher = ioDispatcher,
+    )
+
+    fun <A : Any> create(
+        retrofit: Retrofit,
+        apiClass: Class<A>,
+    ): RestClient<A> = RestClientImpl(
+        api = retrofit.create(apiClass),
+        runner = runner,
+    )
+}
+
+internal class RestClientImpl<A : Any>(
     private val api: A,
     private val runner: RestCallRunner,
-) : RestCallScope<A> {
+) : RestClient<A> {
 
     override suspend fun <T> execute(
         request: suspend (A) -> Response<ApiResponseBody.Success<T>>,

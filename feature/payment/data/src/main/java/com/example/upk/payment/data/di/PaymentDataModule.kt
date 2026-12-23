@@ -2,12 +2,15 @@ package com.example.upk.payment.data.di
 
 import com.example.upk.core.data.remote.grpc.GrpcServiceClient
 import com.example.upk.core.data.remote.grpc.GrpcServiceClientFactory
-import com.example.upk.core.data.remote.rest.RestServiceClient
-import com.example.upk.core.data.remote.rest.RestServiceClientFactory
+import com.example.upk.core.data.remote.rest.AuthenticatedRetrofit
+import com.example.upk.core.data.remote.rest.RestClient
+import com.example.upk.core.data.remote.rest.RestClientFactory
+import com.example.upk.core.data.remote.rest.UnauthenticatedRetrofit
 import com.example.upk.core.grpcproto.payment.v1.PaymentServiceGrpcKt
 import com.example.upk.payment.data.remote.PaymentRemoteDataSource
 import com.example.upk.payment.data.remote.grpc.GrpcPaymentRemoteDataSourceImpl
 import com.example.upk.payment.data.remote.rest.PaymentApi
+import com.example.upk.payment.data.remote.rest.PublicPaymentApi
 import com.example.upk.payment.data.repository.PaymentRepositoryImpl
 import com.example.upk.payment.domain.repository.PaymentRepository
 import dagger.Binds
@@ -16,6 +19,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.grpc.ManagedChannel
+import retrofit2.Retrofit
 import javax.inject.Singleton
 
 @Module
@@ -39,9 +43,19 @@ abstract class PaymentDataModule {
         @Provides
         @Singleton
         fun providePaymentRestClient(
-            factory: RestServiceClientFactory,
-        ): RestServiceClient<PaymentApi> {
-            return factory.create(PaymentApi::class.java)
+            @AuthenticatedRetrofit retrofit: Retrofit,
+            factory: RestClientFactory,
+        ): RestClient<PaymentApi> {
+            return factory.create(retrofit, PaymentApi::class.java)
+        }
+
+        @Provides
+        @Singleton
+        fun providePublicPaymentRestClient(
+            @UnauthenticatedRetrofit retrofit: Retrofit,
+            factory: RestClientFactory,
+        ): RestClient<PublicPaymentApi> {
+            return factory.create(retrofit, PublicPaymentApi::class.java)
         }
 
         @Provides
