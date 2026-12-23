@@ -1,6 +1,7 @@
 package com.example.upk.auth.data.remote.rest
 
-import okhttp3.ResponseBody
+import com.example.upk.auth.data.remote.RefreshTokenDto
+import com.example.upk.core.common.network.ApiResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.POST
@@ -13,5 +14,5 @@ interface AuthApi {
     @POST("$BASE_PATH/refresh-token")
     suspend fun refreshToken(
         @Body requestBody: RefreshTokenRequest,
-    ): Response<ResponseBody>
+    ): Response<ApiResponseBody.Success<RefreshTokenDto>>
 }
