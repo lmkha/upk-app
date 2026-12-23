@@ -5,6 +5,7 @@ import com.example.upk.core.common.errors.EmptyErrorBodyException
 import com.example.upk.core.common.errors.EmptyResponseBodyException
 import com.example.upk.core.common.errors.NonJsonFormatException
 import com.example.upk.core.common.network.ApiException
+import com.example.upk.core.common.network.ApiResponseBody
 import com.example.upk.core.common.network.FieldError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -14,7 +15,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.Serializable
 import okhttp3.Headers
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.MediaType
@@ -28,6 +28,7 @@ import okio.BufferedSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -38,46 +39,24 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 
-/**
- * execute, executeForResponse and executeRaw are protected, so a small subclass exposes them.
- * Responses are built with retrofit2.Response.success/error, exactly what a Retrofit API
- * interface would return.
- */
-class RestRemoteDataSourceTest {
+class RestApiClientImplTest {
 
-    @Serializable
     data class UserDto(val id: Int, val name: String)
 
-    private class TestRestRemoteDataSource(
-        ioDispatcher: CoroutineDispatcher = ImmediateDispatcher(),
-    ) : RestRemoteDataSource(CoreCommonModule.provideJson(), ioDispatcher) {
-        suspend fun fetchUser(request: suspend () -> Response<ResponseBody>): Result<UserDto> =
-            execute { request() }
-
-        suspend fun fetchNothing(request: suspend () -> Response<ResponseBody>): Result<Unit> =
-            execute { request() }
-
-        suspend fun fetchUserResponse(
-            request: suspend () -> Response<ResponseBody>,
-        ): Result<ApiResponse<UserDto>> = executeForResponse { request() }
-
-        suspend fun fetchNothingResponse(
-            request: suspend () -> Response<ResponseBody>,
-        ): Result<ApiResponse<Unit>> = executeForResponse { request() }
-
-        suspend fun fetchRaw(
-            request: suspend () -> Response<ResponseBody>,
-        ): Result<Response<ResponseBody>> = executeRaw { request() }
-    }
-
-    private val dataSource = TestRestRemoteDataSource()
     private val jsonType = "application/json".toMediaType()
 
-    private fun ok(
-        body: String,
+    private fun createClient(
+        ioDispatcher: CoroutineDispatcher = ImmediateDispatcher(),
+    ): RestApiClientImpl = RestApiClientImpl(
+        json = CoreCommonModule.provideJson(),
+        ioDispatcher = ioDispatcher,
+    )
+
+    private fun <T> ok(
+        body: T?,
         code: Int = 200,
         headers: Headers = Headers.EMPTY,
-    ): Response<ResponseBody> {
+    ): Response<T> {
         val rawResponse = okhttp3.Response.Builder()
             .request(Request.Builder().url("http://localhost/test").build())
             .protocol(Protocol.HTTP_1_1)
@@ -85,31 +64,29 @@ class RestRemoteDataSourceTest {
             .message("OK")
             .headers(headers)
             .build()
-        return Response.success(body.toResponseBody(jsonType), rawResponse)
+        return Response.success(body, rawResponse)
     }
 
-    private fun error(code: Int, body: String): Response<ResponseBody> =
+    private fun <T> error(code: Int, body: String): Response<T> =
         Response.error(code, body.toResponseBody(jsonType))
 
-    // ---------- Success responses ----------
+    // ---------- execute ----------
 
     @Test
-    fun `decodes data from success envelope`() = runBlocking {
-        val result = dataSource.fetchUser { ok("""{"data":{"id":7,"name":"Kha"},"message":"ok"}""") }
+    fun `execute unwraps data from success envelope`() = runBlocking {
+        val client = createClient()
+        val envelope = ApiResponseBody.Success(data = UserDto(7, "Kha"), message = "ok")
+
+        val result = client.execute { ok(envelope) }
 
         assertEquals(UserDto(7, "Kha"), result.getOrThrow())
     }
 
     @Test
-    fun `empty success body with Unit type is success`() = runBlocking {
-        val result = dataSource.fetchNothing { ok("") }
+    fun `execute fails with EmptyResponseBodyException when HTTP 200 body is null`() = runBlocking {
+        val client = createClient()
 
-        assertEquals(Unit, result.getOrThrow())
-    }
-
-    @Test
-    fun `empty success body with data type is EmptyResponseBodyException`() = runBlocking {
-        val result = dataSource.fetchUser { ok("") }
+        val result = client.execute<UserDto> { ok(body = null, code = 200) }
 
         val exception = result.exceptionOrNull()
         assertTrue(exception is EmptyResponseBodyException)
@@ -117,24 +94,26 @@ class RestRemoteDataSourceTest {
     }
 
     @Test
-    fun `malformed success body is SerializationException`() = runBlocking {
-        val result = dataSource.fetchUser { ok("""{"data":{"id":"not-a-number"}}""") }
+    fun `execute fails with EmptyResponseBodyException when HTTP 204 body is null`() = runBlocking {
+        val client = createClient()
 
-        assertTrue(result.exceptionOrNull() is SerializationException)
+        val result = client.execute<UserDto> { ok(body = null, code = 204) }
+
+        val exception = result.exceptionOrNull()
+        assertTrue(exception is EmptyResponseBodyException)
+        assertEquals("HTTP 204: Response body is empty but expected data.", exception!!.message)
     }
 
-    // ---------- Full parsed responses (executeForResponse) ----------
+    // ---------- executeForResponse ----------
 
     @Test
-    fun `executeForResponse preserves data envelope message status code and headers`() = runBlocking {
+    fun `executeForResponse preserves data message status code and headers`() = runBlocking {
+        val client = createClient()
         val headers = headersOf("Location", "/api/v1/users/7", "ETag", "\"v1\"")
+        val envelope = ApiResponseBody.Success(data = UserDto(7, "Kha"), message = "Created")
 
-        val result = dataSource.fetchUserResponse {
-            ok(
-                body = """{"data":{"id":7,"name":"Kha"},"message":"Created"}""",
-                code = 201,
-                headers = headers,
-            )
+        val result = client.executeForResponse {
+            ok(body = envelope, code = 201, headers = headers)
         }
 
         val response = result.getOrThrow()
@@ -146,33 +125,59 @@ class RestRemoteDataSourceTest {
     }
 
     @Test
-    fun `executeForResponse with empty body and Unit type preserves status code and Location header`() = runBlocking {
-        val headers = headersOf("Location", "https://pay.example.com/session/abc")
+    fun `executeForResponse fails with EmptyResponseBodyException when body is null`() = runBlocking {
+        val client = createClient()
 
-        val result = dataSource.fetchNothingResponse {
-            ok(
-                body = "",
-                code = 201,
-                headers = headers,
-            )
-        }
+        val result = client.executeForResponse<UserDto> { ok(body = null, code = 200) }
 
-        val response = result.getOrThrow()
-        assertEquals(Unit, response.data)
-        assertEquals(null, response.message)
-        assertEquals(201, response.code)
-        assertEquals("https://pay.example.com/session/abc", response.headers["Location"])
+        val exception = result.exceptionOrNull()
+        assertTrue(exception is EmptyResponseBodyException)
+        assertEquals("HTTP 200: Response body is empty but expected data.", exception!!.message)
     }
 
-    // ---------- Raw responses (executeRaw) ----------
+    // ---------- executeNoContent ----------
+
+    @Test
+    fun `executeNoContent succeeds with Unit on HTTP 204 with null body`() = runBlocking {
+        val client = createClient()
+
+        val result = client.executeNoContent { ok(body = null, code = 204) }
+
+        assertEquals(Unit, result.getOrThrow())
+    }
+
+    @Test
+    fun `executeNoContent succeeds with Unit on HTTP 200 with Unit body`() = runBlocking {
+        val client = createClient()
+
+        val result = client.executeNoContent { ok(body = Unit, code = 200) }
+
+        assertEquals(Unit, result.getOrThrow())
+    }
+
+    @Test
+    fun `executeNoContent maps non 2xx json error body to ApiException`() = runBlocking {
+        val client = createClient()
+
+        val result = client.executeNoContent {
+            error(404, """{"message":"Not found","code":"NOT_FOUND"}""")
+        }
+
+        val exception = result.exceptionOrNull() as ApiException
+        assertEquals("NOT_FOUND", exception.code)
+        assertEquals("Not found", exception.message)
+    }
+
+    // ---------- executeRaw ----------
 
     @Test
     fun `executeRaw returns raw Retrofit response without decoding json envelope`() = runBlocking {
+        val client = createClient()
         val headers = headersOf("Content-Disposition", "attachment; filename=\"invoice.txt\"")
 
-        val result = dataSource.fetchRaw {
+        val result = client.executeRaw {
             ok(
-                body = "plain-text-content",
+                body = "plain-text-content".toResponseBody("text/plain".toMediaType()),
                 code = 200,
                 headers = headers,
             )
@@ -186,7 +191,11 @@ class RestRemoteDataSourceTest {
 
     @Test
     fun `executeRaw parses error body into ApiException on non 2xx response`() = runBlocking {
-        val result = dataSource.fetchRaw { error(403, """{"message":"Forbidden","code":"FORBIDDEN"}""") }
+        val client = createClient()
+
+        val result = client.executeRaw {
+            error(403, """{"message":"Forbidden","code":"FORBIDDEN"}""")
+        }
 
         val exception = result.exceptionOrNull() as ApiException
         assertEquals("FORBIDDEN", exception.code)
@@ -197,7 +206,9 @@ class RestRemoteDataSourceTest {
 
     @Test
     fun `json error body becomes ApiException with code message and field errors`() = runBlocking {
-        val result = dataSource.fetchUser {
+        val client = createClient()
+
+        val result = client.execute<UserDto> {
             error(
                 422,
                 """{"message":"Validation failed","code":"VALIDATION","fieldErrors":[{"field":"name","message":"required"}]}""",
@@ -212,17 +223,21 @@ class RestRemoteDataSourceTest {
 
     @Test
     fun `json error body without optional fields becomes ApiException with defaults`() = runBlocking {
-        val result = dataSource.fetchUser { error(404, """{"message":"Not found"}""") }
+        val client = createClient()
+
+        val result = client.execute<UserDto> { error(404, """{"message":"Not found"}""") }
 
         val exception = result.exceptionOrNull() as ApiException
         assertEquals("Not found", exception.message)
-        assertEquals(null, exception.code)
+        assertNull(exception.code)
         assertTrue(exception.fieldErrors.isEmpty())
     }
 
     @Test
     fun `empty error body becomes EmptyErrorBodyException with http code`() = runBlocking {
-        val result = dataSource.fetchUser { error(503, "") }
+        val client = createClient()
+
+        val result = client.execute<UserDto> { error(503, "") }
 
         val exception = result.exceptionOrNull()
         assertTrue(exception is EmptyErrorBodyException)
@@ -231,7 +246,9 @@ class RestRemoteDataSourceTest {
 
     @Test
     fun `non json error body becomes NonJsonFormatException keeping the body`() = runBlocking {
-        val result = dataSource.fetchUser { error(502, "<html>Bad Gateway</html>") }
+        val client = createClient()
+
+        val result = client.execute<UserDto> { error(502, "<html>Bad Gateway</html>") }
 
         val exception = result.exceptionOrNull()
         assertTrue(exception is NonJsonFormatException)
@@ -243,17 +260,30 @@ class RestRemoteDataSourceTest {
 
     @Test
     fun `IOException from request becomes failure`() = runBlocking {
+        val client = createClient()
         val io = IOException("no network")
 
-        val result = dataSource.fetchUser { throw io }
+        val result = client.execute<UserDto> { throw io }
 
         assertSame(io, result.exceptionOrNull())
     }
 
     @Test
+    fun `SerializationException from request becomes failure`() = runBlocking {
+        val client = createClient()
+        val serializationError = SerializationException("bad json")
+
+        val result = client.execute<UserDto> { throw serializationError }
+
+        assertSame(serializationError, result.exceptionOrNull())
+    }
+
+    @Test
     fun `CancellationException is rethrown when the coroutine is cancelled`() = runBlocking {
+        val client = createClient()
+
         val deferred = async {
-            dataSource.fetchUser {
+            client.execute<UserDto> {
                 this@async.cancel()
                 throw CancellationException("cancelled during request")
             }
@@ -263,14 +293,15 @@ class RestRemoteDataSourceTest {
             deferred.await()
             fail("expected CancellationException")
         } catch (expected: CancellationException) {
-            // execute must not swallow cancellation into a Result.failure
+            // RestApiClient must not swallow cancellation into a Result.failure
         }
     }
 
     @Test
     fun `CancellationException without actual cancellation is reported as failure`() = runBlocking {
-        // Documents current behaviour: only a cancelled coroutine rethrows.
-        val result = dataSource.fetchUser { throw CancellationException("spurious") }
+        val client = createClient()
+
+        val result = client.execute<UserDto> { throw CancellationException("spurious") }
 
         assertTrue(result.exceptionOrNull() is CancellationException)
     }
@@ -278,42 +309,64 @@ class RestRemoteDataSourceTest {
     // ---------- Dispatcher offloading ----------
 
     @Test
-    fun `execute runs request and response decoding on ioDispatcher`() = runBlocking {
+    fun `execute runs request and error parsing on ioDispatcher`() = runBlocking {
         val ioThread = AtomicReference<Thread>()
         val executor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "rest-io-test").also(ioThread::set)
+            Thread(runnable, "rest-api-io-test").also(ioThread::set)
         }
         val ioDispatcher = executor.asCoroutineDispatcher()
         try {
             val callerThread = Thread.currentThread()
             var requestThread: Thread? = null
-            var bodyReadThread: Thread? = null
-            val ioDataSource = TestRestRemoteDataSource(ioDispatcher)
-            val rawResponse = okhttp3.Response.Builder()
-                .request(Request.Builder().url("http://localhost/test").build())
-                .protocol(Protocol.HTTP_1_1)
-                .code(200)
-                .message("OK")
-                .build()
-            val bodyBytes = """{"data":{"id":7,"name":"Kha"},"message":"ok"}"""
-            val recordingBody = object : ResponseBody() {
+            var errorBodyReadThread: Thread? = null
+            val client = createClient(ioDispatcher)
+            val errorBytes = """{"message":"Bad request","code":"BAD_REQUEST"}"""
+            val recordingErrorBody = object : ResponseBody() {
                 override fun contentType(): MediaType = jsonType
                 override fun contentLength(): Long = -1L
                 override fun source(): BufferedSource {
-                    bodyReadThread = Thread.currentThread()
-                    return Buffer().writeUtf8(bodyBytes)
+                    errorBodyReadThread = Thread.currentThread()
+                    return Buffer().writeUtf8(errorBytes)
                 }
             }
 
-            val result = ioDataSource.fetchUser {
+            val result = client.execute<UserDto> {
                 requestThread = Thread.currentThread()
-                Response.success(recordingBody, rawResponse)
+                Response.error(400, recordingErrorBody)
             }
 
-            assertEquals(UserDto(7, "Kha"), result.getOrThrow())
+            val exception = result.exceptionOrNull() as ApiException
+            assertEquals("BAD_REQUEST", exception.code)
+            assertEquals("Bad request", exception.message)
             assertNotNull(ioThread.get())
             assertSame(ioThread.get(), requestThread)
-            assertSame(ioThread.get(), bodyReadThread)
+            assertSame(ioThread.get(), errorBodyReadThread)
+            assertNotSame(callerThread, requestThread)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `executeNoContent runs request on ioDispatcher`() = runBlocking {
+        val ioThread = AtomicReference<Thread>()
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "rest-api-io-test").also(ioThread::set)
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        try {
+            val callerThread = Thread.currentThread()
+            var requestThread: Thread? = null
+            val client = createClient(ioDispatcher)
+
+            val result = client.executeNoContent {
+                requestThread = Thread.currentThread()
+                ok(body = null, code = 204)
+            }
+
+            assertEquals(Unit, result.getOrThrow())
+            assertNotNull(ioThread.get())
+            assertSame(ioThread.get(), requestThread)
             assertNotSame(callerThread, requestThread)
         } finally {
             executor.shutdownNow()
@@ -324,14 +377,14 @@ class RestRemoteDataSourceTest {
     fun `executeRaw runs request and error parsing on ioDispatcher`() = runBlocking {
         val ioThread = AtomicReference<Thread>()
         val executor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "rest-io-test").also(ioThread::set)
+            Thread(runnable, "rest-api-io-test").also(ioThread::set)
         }
         val ioDispatcher = executor.asCoroutineDispatcher()
         try {
             val callerThread = Thread.currentThread()
             var requestThread: Thread? = null
             var errorBodyReadThread: Thread? = null
-            val ioDataSource = TestRestRemoteDataSource(ioDispatcher)
+            val client = createClient(ioDispatcher)
             val errorBytes = """{"message":"Forbidden","code":"FORBIDDEN"}"""
             val recordingErrorBody = object : ResponseBody() {
                 override fun contentType(): MediaType = jsonType
@@ -342,7 +395,7 @@ class RestRemoteDataSourceTest {
                 }
             }
 
-            val result = ioDataSource.fetchRaw {
+            val result = client.executeRaw {
                 requestThread = Thread.currentThread()
                 Response.error(403, recordingErrorBody)
             }

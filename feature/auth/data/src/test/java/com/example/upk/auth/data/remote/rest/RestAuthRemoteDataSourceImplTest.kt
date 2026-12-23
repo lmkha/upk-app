@@ -1,85 +1,75 @@
 package com.example.upk.auth.data.remote.rest
 
 import com.example.upk.auth.data.remote.RefreshTokenDto
-import com.example.upk.core.common.CoreCommonModule
 import com.example.upk.core.common.network.ApiException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Runnable
+import com.example.upk.core.common.network.ApiResponseBody
 import kotlinx.coroutines.runBlocking
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Protocol
-import okhttp3.Request
-import okhttp3.ResponseBody
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 import retrofit2.Response
-import kotlin.coroutines.CoroutineContext
 
 class RestAuthRemoteDataSourceImplTest {
 
-    private val jsonType = "application/json".toMediaType()
-
     @Test
-    fun `refreshToken sends refresh token payload and decodes success envelope`() = runBlocking {
+    fun `refreshToken sends refresh token payload and returns unwrapped dto`() = runBlocking {
+        val expectedDto = RefreshTokenDto(
+            accessToken = "new-access",
+            refreshToken = "new-refresh",
+        )
         val fakeApi = FakeAuthApi(
-            ok(
-                """{"data":{"accessToken":"new-access","refreshToken":"new-refresh"},"message":"ok"}""",
+            Response.success(
+                ApiResponseBody.Success(data = expectedDto, message = "ok"),
             ),
         )
+        val fakeRestApiClient = FakeRestApiClient()
         val dataSource = RestAuthRemoteDataSourceImpl(
             authApi = fakeApi,
-            json = CoreCommonModule.provideJson(),
-            ioDispatcher = ImmediateDispatcher(),
+            restApiClient = fakeRestApiClient,
         )
 
         val result = dataSource.refreshToken("old-refresh")
 
-        assertEquals(
-            RefreshTokenDto(
-                accessToken = "new-access",
-                refreshToken = "new-refresh",
-            ),
-            result.getOrThrow(),
-        )
+        assertEquals(expectedDto, result.getOrThrow())
+        assertEquals(1, fakeRestApiClient.executeCallCount)
         assertEquals(1, fakeApi.refreshTokenCallCount)
         assertEquals(RefreshTokenRequest("old-refresh"), fakeApi.lastRequest)
     }
 
     @Test
-    fun `refreshToken maps HTTP error envelope to ApiException`() = runBlocking {
+    fun `refreshToken propagates failure from RestApiClient`() = runBlocking {
+        val expectedError = ApiException(
+            code = "UNAUTHENTICATED",
+            message = "Refresh token expired",
+        )
         val fakeApi = FakeAuthApi(
-            Response.error(
-                401,
-                """{"message":"Refresh token expired","code":"UNAUTHENTICATED"}""".toResponseBody(jsonType),
+            Response.success(
+                ApiResponseBody.Success(
+                    data = RefreshTokenDto(
+                        accessToken = "unused-access",
+                        refreshToken = "unused-refresh",
+                    ),
+                ),
             ),
         )
+        val fakeRestApiClient = FakeRestApiClient().apply {
+            executeError = expectedError
+        }
         val dataSource = RestAuthRemoteDataSourceImpl(
             authApi = fakeApi,
-            json = CoreCommonModule.provideJson(),
-            ioDispatcher = ImmediateDispatcher(),
+            restApiClient = fakeRestApiClient,
         )
 
         val result = dataSource.refreshToken("expired-refresh")
 
-        val exception = result.exceptionOrNull() as ApiException
-        assertEquals("UNAUTHENTICATED", exception.code)
-        assertEquals("Refresh token expired", exception.message)
+        assertSame(expectedError, result.exceptionOrNull())
+        assertEquals(1, fakeRestApiClient.executeCallCount)
         assertEquals(1, fakeApi.refreshTokenCallCount)
-    }
-
-    private fun ok(body: String): Response<ResponseBody> {
-        val rawResponse = okhttp3.Response.Builder()
-            .request(Request.Builder().url("http://localhost/test").build())
-            .protocol(Protocol.HTTP_1_1)
-            .code(200)
-            .message("OK")
-            .build()
-        return Response.success(body.toResponseBody(jsonType), rawResponse)
+        assertEquals(RefreshTokenRequest("expired-refresh"), fakeApi.lastRequest)
     }
 
     private class FakeAuthApi(
-        private val response: Response<ResponseBody>,
+        private val response: Response<ApiResponseBody.Success<RefreshTokenDto>>,
     ) : AuthApi {
 
         var refreshTokenCallCount: Int = 0
@@ -88,16 +78,12 @@ class RestAuthRemoteDataSourceImplTest {
         var lastRequest: RefreshTokenRequest? = null
             private set
 
-        override suspend fun refreshToken(requestBody: RefreshTokenRequest): Response<ResponseBody> {
+        override suspend fun refreshToken(
+            requestBody: RefreshTokenRequest,
+        ): Response<ApiResponseBody.Success<RefreshTokenDto>> {
             refreshTokenCallCount++
             lastRequest = requestBody
             return response
-        }
-    }
-
-    private class ImmediateDispatcher : CoroutineDispatcher() {
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            block.run()
         }
     }
 }

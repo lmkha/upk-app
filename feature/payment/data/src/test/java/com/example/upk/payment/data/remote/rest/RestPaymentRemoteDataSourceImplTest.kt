@@ -1,125 +1,141 @@
 package com.example.upk.payment.data.remote.rest
 
-import com.example.upk.core.common.CoreCommonModule
 import com.example.upk.core.common.network.ApiException
+import com.example.upk.core.common.network.ApiResponseBody
 import com.example.upk.payment.data.remote.CreatePaymentBindingDto
 import com.example.upk.payment.data.remote.PaymentProviderDto
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.runBlocking
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Protocol
-import okhttp3.Request
-import okhttp3.ResponseBody
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 import retrofit2.Response
-import kotlin.coroutines.CoroutineContext
 
 class RestPaymentRemoteDataSourceImplTest {
-
-    private val jsonType = "application/json".toMediaType()
 
     // ---------- createBinding ----------
 
     @Test
-    fun `createBinding sends default payload and decodes success envelope`() = runBlocking {
+    fun `createBinding sends default payload and returns unwrapped dto`() = runBlocking {
+        val expectedDto = CreatePaymentBindingDto(
+            customerId = "cus_123",
+            clientSecret = "pi_secret_123",
+            ephemeralKeySecret = "ek_secret_123",
+        )
         val fakeApi = FakePaymentApi(
-            createBindingResponse = ok(
-                """{"data":{"customerId":"cus_123","clientSecret":"pi_secret_123","ephemeralKeySecret":"ek_secret_123"},"message":"ok"}""",
+            createBindingResponse = Response.success(
+                ApiResponseBody.Success(data = expectedDto, message = "ok"),
             ),
         )
+        val fakeRestApiClient = FakeRestApiClient()
         val dataSource = RestPaymentRemoteDataSourceImpl(
             paymentApi = fakeApi,
-            json = CoreCommonModule.provideJson(),
-            ioDispatcher = ImmediateDispatcher(),
+            restApiClient = fakeRestApiClient,
         )
 
         val result = dataSource.createBinding()
 
-        assertEquals(
-            CreatePaymentBindingDto(
-                customerId = "cus_123",
-                clientSecret = "pi_secret_123",
-                ephemeralKeySecret = "ek_secret_123",
-            ),
-            result.getOrThrow(),
-        )
+        assertEquals(expectedDto, result.getOrThrow())
+        assertEquals(1, fakeRestApiClient.executeCallCount)
         assertEquals(1, fakeApi.createBindingCallCount)
         assertEquals(CreateBindingRequest(), fakeApi.lastCreateBindingRequest)
     }
 
     @Test
-    fun `createBinding maps HTTP error envelope to ApiException`() = runBlocking {
+    fun `createBinding propagates failure from RestApiClient`() = runBlocking {
+        val expectedError = ApiException(
+            code = "INVALID_PAYMENT",
+            message = "Invalid payment request",
+        )
         val fakeApi = FakePaymentApi(
-            createBindingResponse = Response.error(
-                400,
-                """{"message":"Invalid payment request","code":"INVALID_PAYMENT"}""".toResponseBody(jsonType),
+            createBindingResponse = Response.success(
+                ApiResponseBody.Success(
+                    data = CreatePaymentBindingDto(
+                        customerId = "unused",
+                        clientSecret = "unused",
+                        ephemeralKeySecret = "unused",
+                    ),
+                ),
             ),
         )
+        val fakeRestApiClient = FakeRestApiClient().apply {
+            executeError = expectedError
+        }
         val dataSource = RestPaymentRemoteDataSourceImpl(
             paymentApi = fakeApi,
-            json = CoreCommonModule.provideJson(),
-            ioDispatcher = ImmediateDispatcher(),
+            restApiClient = fakeRestApiClient,
         )
 
         val result = dataSource.createBinding()
 
-        val exception = result.exceptionOrNull() as ApiException
-        assertEquals("INVALID_PAYMENT", exception.code)
-        assertEquals("Invalid payment request", exception.message)
+        assertSame(expectedError, result.exceptionOrNull())
+        assertEquals(1, fakeRestApiClient.executeCallCount)
         assertEquals(1, fakeApi.createBindingCallCount)
+        assertEquals(CreateBindingRequest(), fakeApi.lastCreateBindingRequest)
     }
 
     // ---------- getAvailablePaymentProviders ----------
 
     @Test
-    fun `getAvailablePaymentProviders decodes provider list from success envelope`() = runBlocking {
-        val fakeApi = FakePaymentApi(
-            providersResponse = ok(
-                """{"data":[{"id":"prov_1","name":"Stripe","code":"STRIPE","logo":"https://example.com/stripe.png","priority":1,"isDefault":true,"description":"Card","status":"ACTIVE"}],"message":"ok"}""",
+    fun `getAvailablePaymentProviders returns unwrapped provider list`() = runBlocking {
+        val expectedProviders = listOf(
+            PaymentProviderDto(
+                id = "prov_1",
+                name = "Stripe",
+                code = "STRIPE",
+                logo = "https://example.com/stripe.png",
+                priority = 1,
+                isDefault = true,
+                description = "Card",
+                status = "ACTIVE",
             ),
         )
+        val fakeApi = FakePaymentApi(
+            providersResponse = Response.success(
+                ApiResponseBody.Success(data = expectedProviders, message = "ok"),
+            ),
+        )
+        val fakeRestApiClient = FakeRestApiClient()
         val dataSource = RestPaymentRemoteDataSourceImpl(
             paymentApi = fakeApi,
-            json = CoreCommonModule.provideJson(),
-            ioDispatcher = ImmediateDispatcher(),
+            restApiClient = fakeRestApiClient,
         )
 
         val result = dataSource.getAvailablePaymentProviders()
 
-        assertEquals(
-            listOf(
-                PaymentProviderDto(
-                    id = "prov_1",
-                    name = "Stripe",
-                    code = "STRIPE",
-                    logo = "https://example.com/stripe.png",
-                    priority = 1,
-                    isDefault = true,
-                    description = "Card",
-                    status = "ACTIVE",
-                ),
-            ),
-            result.getOrThrow(),
-        )
+        assertEquals(expectedProviders, result.getOrThrow())
+        assertEquals(1, fakeRestApiClient.executeCallCount)
         assertEquals(1, fakeApi.getAvailablePaymentProvidersCallCount)
     }
 
-    private fun ok(body: String): Response<ResponseBody> {
-        val rawResponse = okhttp3.Response.Builder()
-            .request(Request.Builder().url("http://localhost/test").build())
-            .protocol(Protocol.HTTP_1_1)
-            .code(200)
-            .message("OK")
-            .build()
-        return Response.success(body.toResponseBody(jsonType), rawResponse)
+    @Test
+    fun `getAvailablePaymentProviders propagates failure from RestApiClient`() = runBlocking {
+        val expectedError = ApiException(
+            code = "PROVIDERS_UNAVAILABLE",
+            message = "Unable to load payment providers",
+        )
+        val fakeApi = FakePaymentApi(
+            providersResponse = Response.success(
+                ApiResponseBody.Success(data = emptyList()),
+            ),
+        )
+        val fakeRestApiClient = FakeRestApiClient().apply {
+            executeError = expectedError
+        }
+        val dataSource = RestPaymentRemoteDataSourceImpl(
+            paymentApi = fakeApi,
+            restApiClient = fakeRestApiClient,
+        )
+
+        val result = dataSource.getAvailablePaymentProviders()
+
+        assertSame(expectedError, result.exceptionOrNull())
+        assertEquals(1, fakeRestApiClient.executeCallCount)
+        assertEquals(1, fakeApi.getAvailablePaymentProvidersCallCount)
     }
 
     private class FakePaymentApi(
-        private val createBindingResponse: Response<ResponseBody>? = null,
-        private val providersResponse: Response<ResponseBody>? = null,
+        private val createBindingResponse: Response<ApiResponseBody.Success<CreatePaymentBindingDto>>? = null,
+        private val providersResponse: Response<ApiResponseBody.Success<List<PaymentProviderDto>>>? = null,
     ) : PaymentApi {
 
         var createBindingCallCount: Int = 0
@@ -131,23 +147,19 @@ class RestPaymentRemoteDataSourceImplTest {
         var getAvailablePaymentProvidersCallCount: Int = 0
             private set
 
-        override suspend fun createBinding(request: CreateBindingRequest): Response<ResponseBody> {
+        override suspend fun createBinding(
+            request: CreateBindingRequest,
+        ): Response<ApiResponseBody.Success<CreatePaymentBindingDto>> {
             createBindingCallCount++
             lastCreateBindingRequest = request
             return checkNotNull(createBindingResponse) { "Unexpected createBinding call" }
         }
 
-        override suspend fun getAvailablePaymentProviders(): Response<ResponseBody> {
+        override suspend fun getAvailablePaymentProviders(): Response<ApiResponseBody.Success<List<PaymentProviderDto>>> {
             getAvailablePaymentProvidersCallCount++
             return checkNotNull(providersResponse) {
                 "Unexpected getAvailablePaymentProviders call"
             }
-        }
-    }
-
-    private class ImmediateDispatcher : CoroutineDispatcher() {
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            block.run()
         }
     }
 }
