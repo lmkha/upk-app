@@ -43,6 +43,8 @@ remote/payloads/      request bodies
 - Retrofit API interfaces return typed `Response<ApiResponseBody.Success<Dto>>` (or `Response<Unit>` for no-content endpoints and `Response<ResponseBody>` for non-envelope raw endpoints); Retrofit's `kotlinx.serialization` converter handles success decoding.
 - DTOs are `@Serializable` data classes under `remote/dto/` (request bodies under `remote/payloads/`), with `@SerialName` when the JSON key differs from the Kotlin name.
 - Never catch `CancellationException`; if you must catch `Exception`, call `currentCoroutineContext().ensureActive()` first (see `RestApiClientImpl`).
+- When a REST feature mixes authenticated and public endpoints, split them into two Retrofit interfaces (one from `@AuthenticatedRetrofit`, one from `@UnauthenticatedRetrofit`) and inject both into the remote data source.
+- gRPC remote data sources inject `com.example.upk.core.data.remote.grpc.GrpcApiClient` qualified with `@AuthenticatedGrpcApiClient` or `@UnauthenticatedGrpcApiClient`. When a single authenticated stub also serves public RPCs, pair `stub.withoutAuth()` with `@UnauthenticatedGrpcApiClient`.
 
 ## DI
 

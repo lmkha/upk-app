@@ -40,6 +40,7 @@ object GrpcTestSupport {
     fun executeThrough(
         interceptor: ClientInterceptor,
         initialHeaders: Metadata = Metadata(),
+        callOptions: CallOptions = CallOptions.DEFAULT,
     ): Metadata {
         val capturedHeaders = AtomicReference<Metadata>()
         val serverName = InProcessServerBuilder.generateName()
@@ -101,7 +102,7 @@ object GrpcTestSupport {
         )
 
         return try {
-            ClientCalls.blockingUnaryCall(interceptedChannel, ECHO_METHOD, CallOptions.DEFAULT, "ping")
+            ClientCalls.blockingUnaryCall(interceptedChannel, ECHO_METHOD, callOptions, "ping")
             checkNotNull(capturedHeaders.get()) { "Server interceptor was not reached" }
         } finally {
             baseChannel.shutdownNow()

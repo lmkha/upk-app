@@ -1,6 +1,7 @@
 package com.example.upk.core.data.remote.grpc.interceptor
 
 import com.example.upk.core.data.remote.TokenProvider
+import com.example.upk.core.data.remote.grpc.SKIP_AUTH_CALL_OPTION
 import io.grpc.CallOptions
 import io.grpc.Channel
 import io.grpc.ClientCall
@@ -13,7 +14,8 @@ import javax.inject.Singleton
 
 /**
  * Attaches the current bearer access token to outgoing gRPC metadata on every RPC call so
- * refreshed tokens are picked up automatically on retries.
+ * refreshed tokens are picked up automatically on retries. Calls opted out via `withoutAuth()`
+ * bypass bearer-token attachment.
  */
 @Singleton
 class GrpcAuthInterceptor @Inject constructor(
@@ -25,6 +27,9 @@ class GrpcAuthInterceptor @Inject constructor(
         callOptions: CallOptions,
         next: Channel,
     ): ClientCall<ReqT, RespT> {
+        if (callOptions.getOption(SKIP_AUTH_CALL_OPTION) == true) {
+            return next.newCall(method, callOptions)
+        }
         val delegate = next.newCall(method, callOptions)
         return object : ForwardingClientCall.SimpleForwardingClientCall<ReqT, RespT>(delegate) {
             override fun start(responseListener: Listener<RespT>, headers: Metadata) {
