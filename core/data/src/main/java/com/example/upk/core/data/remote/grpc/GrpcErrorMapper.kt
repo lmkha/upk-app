@@ -33,6 +33,12 @@ internal object GrpcErrorMapper {
 
     fun map(exception: StatusRuntimeException): ApiException = map(exception.status, exception.trailers)
 
+    fun mapOrNull(throwable: Throwable): ApiException? = when (throwable) {
+        is StatusException -> map(throwable)
+        is StatusRuntimeException -> map(throwable)
+        else -> null
+    }
+
     fun map(status: GrpcStatus, trailers: Metadata?): ApiException {
         val rpcStatus = parseRpcStatus(trailers)
 

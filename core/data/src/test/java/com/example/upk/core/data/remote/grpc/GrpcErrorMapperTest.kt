@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class GrpcErrorMapperTest {
 
@@ -204,6 +205,39 @@ class GrpcErrorMapperTest {
         assertEquals("DEADLINE_EXCEEDED", mapped.code)
         assertEquals("Timed out", mapped.message)
         assertTrue(mapped.fieldErrors.isEmpty())
+    }
+
+    // ---------- mapOrNull ----------
+
+    @Test
+    fun `mapOrNull maps StatusException to ApiException`() {
+        val exception = GrpcStatus.NOT_FOUND
+            .withDescription("Missing resource")
+            .asException()
+
+        val mapped = GrpcErrorMapper.mapOrNull(exception)
+
+        assertEquals("NOT_FOUND", mapped?.code)
+        assertEquals("Missing resource", mapped?.message)
+    }
+
+    @Test
+    fun `mapOrNull maps StatusRuntimeException to ApiException`() {
+        val exception = GrpcStatus.UNAVAILABLE
+            .withDescription("Service unavailable")
+            .asRuntimeException()
+
+        val mapped = GrpcErrorMapper.mapOrNull(exception)
+
+        assertEquals("UNAVAILABLE", mapped?.code)
+        assertEquals("Service unavailable", mapped?.message)
+    }
+
+    @Test
+    fun `mapOrNull returns null for non gRPC throwable`() {
+        val mapped = GrpcErrorMapper.mapOrNull(IOException("network error"))
+
+        assertNull(mapped)
     }
 
     private fun anyOf(typeUrl: String, message: MessageLite): ProtoAny =
