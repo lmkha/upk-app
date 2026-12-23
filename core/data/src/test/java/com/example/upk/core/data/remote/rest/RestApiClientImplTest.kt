@@ -53,7 +53,7 @@ class RestApiClientImplTest {
     )
 
     private fun <T> ok(
-        body: T,
+        body: T?,
         code: Int = 200,
         headers: Headers = Headers.EMPTY,
     ): Response<T> {
