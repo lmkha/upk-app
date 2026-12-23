@@ -13,8 +13,8 @@ import javax.inject.Singleton
 
 /**
  * Attaches the current bearer access token to outgoing gRPC metadata on every RPC call so
- * refreshed tokens are picked up automatically on retries. Attached per call by `GrpcApiClientImpl`
- * when qualified with `AuthenticatedGrpcApiClient`.
+ * refreshed tokens are picked up automatically on retries. Attached to authenticated stubs created
+ * by `GrpcServiceClientFactory`.
  */
 @Singleton
 class GrpcAuthInterceptor @Inject constructor(

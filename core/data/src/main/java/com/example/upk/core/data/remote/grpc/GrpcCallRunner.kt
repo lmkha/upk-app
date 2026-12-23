@@ -2,11 +2,9 @@ package com.example.upk.core.data.remote.grpc
 
 import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
-import io.grpc.ClientInterceptor
 import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
-import io.grpc.stub.AbstractStub
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -17,30 +15,26 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 /**
- * Default [GrpcApiClient] implementation that runs every request (including token lookup and
- * synchronous gRPC `ClientInterceptor.start` hooks) on [ioDispatcher] for main-safety.
+ * Runs gRPC calls on [ioDispatcher] with standardized Rich Error Model mapping into
+ * [com.example.upk.core.common.network.ApiException] and coroutine cancellation propagation.
  *
- * When [authInterceptor] is non-null, it is attached to the passed stub per call via
- * `stub.withInterceptors(...)`. When [tokenRefreshCoordinator] is non-null, `UNAUTHENTICATED`
- * failures trigger a coordinated token refresh over [AuthTransport.GRPC] and retry the request
- * at most once.
+ * When [tokenRefreshCoordinator] is non-null, `UNAUTHENTICATED` failures trigger a coordinated
+ * token refresh over [AuthTransport.GRPC] and retry the request at most once (for streaming, only
+ * before the first emission).
  */
-internal class GrpcApiClientImpl(
+internal class GrpcCallRunner(
     private val ioDispatcher: CoroutineDispatcher,
-    private val authInterceptor: ClientInterceptor? = null,
     private val tokenRefreshCoordinator: TokenRefreshCoordinator? = null,
     private val errorMapper: GrpcErrorMapper = GrpcErrorMapper,
-) : GrpcApiClient {
+) {
 
-    override suspend fun <S : AbstractStub<S>, T> execute(
-        stub: S,
-        request: suspend (S) -> T,
+    suspend fun <T> execute(
+        request: suspend () -> T,
     ): Result<T> = withContext(ioDispatcher) {
-        val effectiveStub = prepareStub(stub)
         val failedAccessToken = tokenRefreshCoordinator?.currentAccessToken()
 
         try {
-            Result.success(request(effectiveStub))
+            Result.success(request())
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
 
@@ -50,7 +44,7 @@ internal class GrpcApiClientImpl(
                     transport = AuthTransport.GRPC,
                 )
                 if (newToken != null) {
-                    return@withContext executeWithoutRetry(effectiveStub, request)
+                    return@withContext executeWithoutRetry(request)
                 }
             }
 
@@ -58,16 +52,14 @@ internal class GrpcApiClientImpl(
         }
     }
 
-    override fun <S : AbstractStub<S>, T> executeStream(
-        stub: S,
-        request: (S) -> Flow<T>,
+    fun <T> executeStream(
+        request: () -> Flow<T>,
     ): Flow<T> = flow {
-        val effectiveStub = prepareStub(stub)
         val failedAccessToken = tokenRefreshCoordinator?.currentAccessToken()
         var emittedAny = false
 
         try {
-            request(effectiveStub).collect { item ->
+            request().collect { item ->
                 emittedAny = true
                 emit(item)
             }
@@ -85,7 +77,7 @@ internal class GrpcApiClientImpl(
                 )
                 if (newToken != null) {
                     try {
-                        emitAll(request(effectiveStub))
+                        emitAll(request())
                         return@flow
                     } catch (retryError: Exception) {
                         currentCoroutineContext().ensureActive()
@@ -98,15 +90,11 @@ internal class GrpcApiClientImpl(
         }
     }.flowOn(ioDispatcher)
 
-    private fun <S : AbstractStub<S>> prepareStub(stub: S): S =
-        if (authInterceptor != null) stub.withInterceptors(authInterceptor) else stub
-
-    private suspend fun <S : AbstractStub<S>, T> executeWithoutRetry(
-        stub: S,
-        request: suspend (S) -> T,
+    private suspend fun <T> executeWithoutRetry(
+        request: suspend () -> T,
     ): Result<T> {
         return try {
-            Result.success(request(stub))
+            Result.success(request())
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             Result.failure(errorMapper.mapOrNull(e) ?: e)

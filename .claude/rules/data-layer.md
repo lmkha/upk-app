@@ -44,7 +44,7 @@ remote/payloads/      request bodies
 - DTOs are `@Serializable` data classes under `remote/dto/` (request bodies under `remote/payloads/`), with `@SerialName` when the JSON key differs from the Kotlin name.
 - Never catch `CancellationException`; if you must catch `Exception`, call `currentCoroutineContext().ensureActive()` first (see `RestApiClientImpl`).
 - When a REST feature mixes authenticated and public endpoints, split them into two Retrofit interfaces (one from `@AuthenticatedRetrofit`, one from `@UnauthenticatedRetrofit`) and inject both into the remote data source.
-- gRPC uses a single shared `ManagedChannel` (with `GrpcAcceptLanguageInterceptor` only). gRPC remote data sources inject `com.example.upk.core.data.remote.grpc.GrpcApiClient` qualified with `@AuthenticatedGrpcApiClient` (attaches `GrpcAuthInterceptor` and refreshes/retries once on `UNAUTHENTICATED`) or `@UnauthenticatedGrpcApiClient` (omits bearer metadata and skips refresh) and call `grpcApiClient.execute(stub) { s -> ... }` (or `executeStream(stub) { s -> ... }`), invoking RPCs on the lambda's stub parameter `s`.
+- gRPC uses a single shared `ManagedChannel` (with `GrpcAcceptLanguageInterceptor` only). In DI, wrap feature stubs with `GrpcServiceClientFactory.create(stub)` (`GrpcServiceClient<S>`) — or `UnauthenticatedGrpcClientFactory.create(stub)` (`UnauthenticatedGrpcClient<S>`) for auth services to avoid Hilt cycles. Remote data sources hold only the scoped client (never the raw stub) and call `executeAuthenticated { stub -> ... }` / `executeUnauthenticated { stub -> ... }` (or their streaming equivalents).
 
 ## DI
 

@@ -1,8 +1,6 @@
 package com.example.upk.payment.data.remote.grpc
 
-import com.example.upk.core.data.remote.grpc.AuthenticatedGrpcApiClient
-import com.example.upk.core.data.remote.grpc.GrpcApiClient
-import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcApiClient
+import com.example.upk.core.data.remote.grpc.GrpcServiceClient
 import com.example.upk.core.grpcproto.payment.v1.PaymentServiceGrpcKt
 import com.example.upk.core.grpcproto.payment.v1.createBindingRequest
 import com.example.upk.core.grpcproto.payment.v1.getAvailablePaymentProvidersRequest
@@ -16,18 +14,17 @@ import javax.inject.Singleton
 /**
  * gRPC implementation of [PaymentRemoteDataSource] using the shared gRPC channel.
  *
- * Delegates Rich Error Model mapping, single-retry token refresh on `UNAUTHENTICATED`, and
- * cancellation propagation to [GrpcApiClient] qualified with [AuthenticatedGrpcApiClient].
+ * Holds only a [GrpcServiceClient] (never the raw stub) so every RPC explicitly selects
+ * authenticated or unauthenticated execution with Rich Error Model mapping and cancellation
+ * propagation.
  */
 @Singleton
 class GrpcPaymentRemoteDataSourceImpl @Inject constructor(
-    private val paymentServiceStub: PaymentServiceGrpcKt.PaymentServiceCoroutineStub,
-    @AuthenticatedGrpcApiClient private val authenticatedGrpcApiClient: GrpcApiClient,
-    @UnauthenticatedGrpcApiClient private val unauthenticatedGrpcApiClient: GrpcApiClient,
+    private val paymentGrpcClient: GrpcServiceClient<PaymentServiceGrpcKt.PaymentServiceCoroutineStub>,
 ) : PaymentRemoteDataSource {
 
     override suspend fun createBinding(): Result<CreatePaymentBindingDto> {
-        return authenticatedGrpcApiClient.execute(paymentServiceStub) { stub ->
+        return paymentGrpcClient.executeAuthenticated { stub ->
             val request = createBindingRequest {
                 method = CreateBindingDefaults.METHOD
                 userId = CreateBindingDefaults.USER_ID
@@ -54,7 +51,7 @@ class GrpcPaymentRemoteDataSourceImpl @Inject constructor(
     }
 
     override suspend fun getAvailablePaymentProviders(): Result<List<PaymentProviderDto>> {
-        return unauthenticatedGrpcApiClient.execute(paymentServiceStub) { stub ->
+        return paymentGrpcClient.executeUnauthenticated { stub ->
             val response = stub.getAvailablePaymentProviders(
                 getAvailablePaymentProvidersRequest {},
             )

@@ -1,20 +1,21 @@
-package com.example.upk.payment.data.remote.grpc
+package com.example.upk.auth.data.remote.grpc
 
-import com.example.upk.core.data.remote.grpc.GrpcApiClient
+import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClient
 import io.grpc.stub.AbstractStub
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 
-internal class FakeGrpcApiClient : GrpcApiClient {
+internal class FakeUnauthenticatedGrpcClient<S : AbstractStub<S>>(
+    private val stub: S,
+) : UnauthenticatedGrpcClient<S> {
 
     var executeCallCount: Int = 0
         private set
 
     var executeError: Throwable? = null
 
-    override suspend fun <S : AbstractStub<S>, T> execute(
-        stub: S,
+    override suspend fun <T> execute(
         request: suspend (S) -> T,
     ): Result<T> {
         executeCallCount++
@@ -27,8 +28,7 @@ internal class FakeGrpcApiClient : GrpcApiClient {
         }
     }
 
-    override fun <S : AbstractStub<S>, T> executeStream(
-        stub: S,
+    override fun <T> executeStream(
         request: (S) -> Flow<T>,
     ): Flow<T> {
         throw UnsupportedOperationException("executeStream is not used in these tests")
