@@ -2,7 +2,7 @@ package com.example.upk.auth.data.remote.rest
 
 import com.example.upk.auth.data.remote.AuthRemoteDataSource
 import com.example.upk.auth.data.remote.RefreshTokenDto
-import com.example.upk.core.data.remote.rest.UnauthenticatedRestClient
+import com.example.upk.core.data.remote.rest.RestClient
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -11,7 +11,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class RestAuthRemoteDataSourceImpl @Inject constructor(
-    private val authRestClient: UnauthenticatedRestClient<AuthApi>,
+    private val authRestClient: RestClient<AuthApi>,
 ) : AuthRemoteDataSource {
 
     override suspend fun refreshToken(refreshToken: String): Result<RefreshTokenDto> {

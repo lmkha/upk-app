@@ -36,15 +36,15 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 
-class RestServiceClientTest {
+class RestClientTest {
 
     @Test
-    fun `authenticated execute attaches bearer token, refreshes once on 401, and retries with refreshed token`() =
+    fun `authenticated RestClient attaches bearer token, refreshes once on 401, and retries with refreshed token`() =
         runBlocking {
             val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "fresh")
             var attempts = 0
 
-            LoopbackHttpServer { request ->
+            LoopbackHttpServer {
                 attempts++
                 if (attempts == 1) {
                     StubHttpResponse(
@@ -60,13 +60,16 @@ class RestServiceClientTest {
                     )
                 }
             }.use { server ->
-                val factory = createServiceClientFactory(
+                val authenticatedRetrofit = createAuthenticatedRetrofit(
                     baseUrl = server.baseUrl,
                     tokenProvider = tokenProvider,
                 )
-                val client = factory.create(TestRestApi::class.java)
+                val client = createClientFactory().create(
+                    retrofit = authenticatedRetrofit,
+                    apiClass = TestRestApi::class.java,
+                )
 
-                val result = client.authenticated.execute { api -> api.getItem() }
+                val result = client.execute { api -> api.getItem() }
 
                 assertEquals(TestItemDto(id = 7, name = "Kha"), result.getOrThrow())
                 assertEquals(
@@ -83,7 +86,7 @@ class RestServiceClientTest {
         }
 
     @Test
-    fun `unauthenticated execute omits bearer token and does not refresh on 401`() = runBlocking {
+    fun `unauthenticated RestClient omits bearer token and does not refresh on 401`() = runBlocking {
         val tokenProvider = FakeTokenProvider(token = "valid", refreshResult = "fresh")
 
         LoopbackHttpServer {
@@ -93,13 +96,16 @@ class RestServiceClientTest {
                 body = """{"code":"UNAUTHENTICATED","message":"denied"}""",
             )
         }.use { server ->
-            val factory = createServiceClientFactory(
+            val unauthenticatedRetrofit = createUnauthenticatedRetrofit(
                 baseUrl = server.baseUrl,
-                tokenProvider = tokenProvider,
+                languageTag = "vi-VN",
             )
-            val client = factory.create(TestRestApi::class.java)
+            val client = createClientFactory().create(
+                retrofit = unauthenticatedRetrofit,
+                apiClass = TestRestApi::class.java,
+            )
 
-            val result = client.unauthenticated.execute { api -> api.getItem() }
+            val result = client.execute { api -> api.getItem() }
 
             val error = result.exceptionOrNull() as ApiException
             assertEquals("UNAUTHENTICATED", error.code)
@@ -111,7 +117,7 @@ class RestServiceClientTest {
     }
 
     @Test
-    fun `authenticated executeForResponse, executeNoContent, and executeRaw attach bearer token`() =
+    fun `authenticated RestClient executeForResponse, executeNoContent, and executeRaw attach bearer token`() =
         runBlocking {
             val tokenProvider = FakeTokenProvider(token = "valid", refreshResult = "fresh")
 
@@ -137,18 +143,18 @@ class RestServiceClientTest {
                     else -> StubHttpResponse(code = 404, reason = "Not Found", body = "")
                 }
             }.use { server ->
-                val factory = createServiceClientFactory(
+                val authenticatedRetrofit = createAuthenticatedRetrofit(
                     baseUrl = server.baseUrl,
                     tokenProvider = tokenProvider,
                 )
-                val client = factory.create(TestRestApi::class.java)
+                val client = createClientFactory().create(
+                    retrofit = authenticatedRetrofit,
+                    apiClass = TestRestApi::class.java,
+                )
 
-                val envelope = client.authenticated.executeForResponse { api -> api.getItem() }
-                    .getOrThrow()
-                val deleted = client.authenticated.executeNoContent { api -> api.deleteItem() }
-                    .getOrThrow()
-                val raw = client.authenticated.executeRaw { api -> api.getRaw() }
-                    .getOrThrow()
+                val envelope = client.executeForResponse { api -> api.getItem() }.getOrThrow()
+                val deleted = client.executeNoContent { api -> api.deleteItem() }.getOrThrow()
+                val raw = client.executeRaw { api -> api.getRaw() }.getOrThrow()
 
                 assertEquals(TestItemDto(id = 3, name = "Upk"), envelope.data)
                 assertEquals("Loaded", envelope.message)
@@ -163,7 +169,7 @@ class RestServiceClientTest {
         }
 
     @Test
-    fun `UnauthenticatedRestClient omits bearer token and does not refresh across all scope methods`() =
+    fun `unauthenticated RestClient omits bearer token and does not refresh across all methods`() =
         runBlocking {
             LoopbackHttpServer { request ->
                 when (request.path) {
@@ -186,18 +192,14 @@ class RestServiceClientTest {
                     else -> StubHttpResponse(code = 404, reason = "Not Found", body = "")
                 }
             }.use { server ->
-                val unauthClient = NetworkModule.provideUnauthenticatedOkHttpClient(
-                    acceptLanguageInterceptor = AcceptLanguageInterceptor(
-                        FakeAppLanguageProvider("en-US"),
-                    ),
+                val unauthenticatedRetrofit = createUnauthenticatedRetrofit(
+                    baseUrl = server.baseUrl,
+                    languageTag = "en-US",
                 )
-                val retrofit = createRetrofit(server.baseUrl, unauthClient)
-                val factory = UnauthenticatedRestClientFactory(
-                    unauthenticatedRetrofit = retrofit,
-                    json = CoreCommonModule.provideJson(),
-                    ioDispatcher = ImmediateDispatcher(),
+                val client = createClientFactory().create(
+                    retrofit = unauthenticatedRetrofit,
+                    apiClass = TestRestApi::class.java,
                 )
-                val client = factory.create(TestRestApi::class.java)
 
                 val executeResult = client.execute { api -> api.getItem() }
                 val responseResult = client.executeForResponse { api -> api.getItem() }
@@ -239,10 +241,15 @@ class RestServiceClientTest {
         )
     }
 
-    private fun createServiceClientFactory(
+    private fun createClientFactory(): RestClientFactory = RestClientFactory(
+        json = CoreCommonModule.provideJson(),
+        ioDispatcher = ImmediateDispatcher(),
+    )
+
+    private fun createAuthenticatedRetrofit(
         baseUrl: String,
         tokenProvider: FakeTokenProvider,
-    ): RestServiceClientFactory {
+    ): Retrofit {
         val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
         val unauthenticatedClient = NetworkModule.provideUnauthenticatedOkHttpClient(
             acceptLanguageInterceptor = AcceptLanguageInterceptor(
@@ -254,12 +261,19 @@ class RestServiceClientTest {
             authInterceptor = AuthInterceptor(tokenProvider),
             tokenAuthenticator = TokenAuthenticator(coordinator),
         )
-        return RestServiceClientFactory(
-            authenticatedRetrofit = createRetrofit(baseUrl, authenticatedClient),
-            unauthenticatedRetrofit = createRetrofit(baseUrl, unauthenticatedClient),
-            json = CoreCommonModule.provideJson(),
-            ioDispatcher = ImmediateDispatcher(),
+        return createRetrofit(baseUrl, authenticatedClient)
+    }
+
+    private fun createUnauthenticatedRetrofit(
+        baseUrl: String,
+        languageTag: String,
+    ): Retrofit {
+        val unauthenticatedClient = NetworkModule.provideUnauthenticatedOkHttpClient(
+            acceptLanguageInterceptor = AcceptLanguageInterceptor(
+                FakeAppLanguageProvider(languageTag),
+            ),
         )
+        return createRetrofit(baseUrl, unauthenticatedClient)
     }
 
     private fun createRetrofit(baseUrl: String, okHttpClient: okhttp3.OkHttpClient): Retrofit {

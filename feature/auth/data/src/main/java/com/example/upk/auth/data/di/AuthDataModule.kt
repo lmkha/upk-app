@@ -17,8 +17,9 @@ import com.example.upk.auth.data.token.TokenProviderImpl
 import com.example.upk.core.data.remote.TokenProvider
 import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClient
 import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClientFactory
-import com.example.upk.core.data.remote.rest.UnauthenticatedRestClient
-import com.example.upk.core.data.remote.rest.UnauthenticatedRestClientFactory
+import com.example.upk.core.data.remote.rest.RestClient
+import com.example.upk.core.data.remote.rest.RestClientFactory
+import com.example.upk.core.data.remote.rest.UnauthenticatedRetrofit
 import com.example.upk.core.grpcproto.auth.v1.AuthServiceGrpcKt
 import dagger.Binds
 import dagger.Module
@@ -27,6 +28,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.grpc.ManagedChannel
+import retrofit2.Retrofit
 import javax.inject.Singleton
 
 private val Context.authPreferences: DataStore<AuthPreferences> by dataStore(
@@ -67,9 +69,10 @@ abstract class AuthModule {
         @Provides
         @Singleton
         fun provideAuthRestClient(
-            factory: UnauthenticatedRestClientFactory,
-        ): UnauthenticatedRestClient<AuthApi> {
-            return factory.create(AuthApi::class.java)
+            @UnauthenticatedRetrofit retrofit: Retrofit,
+            factory: RestClientFactory,
+        ): RestClient<AuthApi> {
+            return factory.create(retrofit, AuthApi::class.java)
         }
 
         @Provides

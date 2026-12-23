@@ -10,7 +10,7 @@ Network infrastructure lives in `:core:data` and `:core:common`. Feature modules
 
 ```mermaid
 flowchart LR
-    FeatureData[":feature:&lt;name&gt;:data<br/>Api + RemoteDataSourceImpl"] --> CoreData[":core:data<br/>NetworkModule + RestServiceClient"]
+    FeatureData[":feature:&lt;name&gt;:data<br/>Api + RemoteDataSourceImpl"] --> CoreData[":core:data<br/>NetworkModule + RestClient"]
     CoreData --> CoreCommon[":core:common<br/>ApiResponseBody + ApiException"]
     AuthData[":feature:auth:data<br/>TokenProviderImpl + AuthPreferences"] -. "@Binds TokenProvider" .-> CoreData
     SettingsData[":feature:settings:data<br/>SettingsAppLanguageProviderImpl"] -. "@Binds AppLanguageProvider" .-> CoreData
@@ -19,8 +19,8 @@ flowchart LR
 | Module | Package | Responsibility |
 | --- | --- | --- |
 | `:core:common` | `com.example.upk.core.common.{network,errors}` | `ApiResponseBody`, `ApiException`, `FieldError`, `EmptyResponseBodyException`, `EmptyErrorBodyException`, `NonJsonFormatException`, `@ApplicationScope`, `@IoDispatcher` |
-| `:core:data` | `com.example.upk.core.data.remote` (`.rest`, `.grpc`) | Shared: `TokenProvider`, `AppLanguageProvider`, `TokenRefreshCoordinator`. REST (`.rest`): `NetworkModule` (shared OkHttp `ConnectionPool` and `Dispatcher`), `RestQualifiers` (`@AuthenticatedRetrofit`, `@UnauthenticatedRetrofit`), `RestServiceClient` (`RestServiceClientFactory`), `UnauthenticatedRestClient` (`UnauthenticatedRestClientFactory`), `RestCallScope`, `RestCallRunner`, `ApiResponse`, OkHttp interceptors (`AuthInterceptor`, `TokenAuthenticator`, `AcceptLanguageInterceptor`). gRPC (`.grpc`): `GrpcModule` (single shared `ManagedChannel`), `GrpcServiceClient` (`GrpcServiceClientFactory`), `UnauthenticatedGrpcClient` (`UnauthenticatedGrpcClientFactory`), `GrpcErrorMapper`, gRPC interceptors (`GrpcAuthInterceptor`, `GrpcAcceptLanguageInterceptor`) |
-| `:feature:auth:data` | `com.example.upk.auth.data` | `TokenProviderImpl`, `UnauthenticatedRestClient<AuthApi>`, `UnauthenticatedGrpcClient<AuthServiceCoroutineStub>`, `AuthRemoteDataSource`, `AuthLocalDataSource`, Proto DataStore (`auth_preferences.pb`) |
+| `:core:data` | `com.example.upk.core.data.remote` (`.rest`, `.grpc`) | Shared: `TokenProvider`, `AppLanguageProvider`, `TokenRefreshCoordinator`. REST (`.rest`): `NetworkModule` (shared OkHttp `ConnectionPool` and `Dispatcher`), `RestQualifiers` (`@AuthenticatedRetrofit`, `@UnauthenticatedRetrofit`), `RestClient` (`RestClientFactory`), `RestCallRunner`, `ApiResponse`, OkHttp interceptors (`AuthInterceptor`, `TokenAuthenticator`, `AcceptLanguageInterceptor`). gRPC (`.grpc`): `GrpcModule` (single shared `ManagedChannel`), `GrpcServiceClient` (`GrpcServiceClientFactory`), `UnauthenticatedGrpcClient` (`UnauthenticatedGrpcClientFactory`), `GrpcErrorMapper`, gRPC interceptors (`GrpcAuthInterceptor`, `GrpcAcceptLanguageInterceptor`) |
+| `:feature:auth:data` | `com.example.upk.auth.data` | `TokenProviderImpl`, `RestClient<AuthApi>` (bound to `@UnauthenticatedRetrofit`), `UnauthenticatedGrpcClient<AuthServiceCoroutineStub>`, `AuthRemoteDataSource`, `AuthLocalDataSource`, Proto DataStore (`auth_preferences.pb`) |
 | `:feature:settings:data` | `com.example.upk.settings.data.language` | `SettingsAppLanguageProviderImpl` + `@Volatile LanguageSnapshot` feeding `Accept-Language` without blocking OkHttp threads |
 
 ---
@@ -36,14 +36,14 @@ flowchart LR
 
 ### Why two stacks?
 
-1. **Prevents circular DI:** `TokenAuthenticator` depends on `TokenProvider` (`TokenProviderImpl`), which depends on `AuthRemoteDataSource` → `AuthApi`. Creating `UnauthenticatedRestClient<AuthApi>` via `UnauthenticatedRestClientFactory` (which only depends on `@UnauthenticatedRetrofit`) breaks the cycle.
+1. **Prevents circular DI:** `TokenAuthenticator` depends on `TokenProvider` (`TokenProviderImpl`), which depends on `AuthRemoteDataSource` → `AuthApi`. Providing `RestClient<AuthApi>` via `RestClientFactory.create(unauthenticatedRetrofit, AuthApi::class.java)` breaks the cycle because `RestClientFactory` does not depend on either Retrofit instance.
 2. **Prevents 401 refresh loops:** A failed token refresh returns `401` and must **not** trigger `TokenAuthenticator` again.
 
 ### Mixing authenticated and public endpoints in one feature
 
 Both transports wrap their underlying service client/stub in scoped holders so feature data sources never hold raw Retrofit interfaces or raw gRPC stubs:
 
-- **REST:** In DI, wrap the feature Retrofit interface with `RestServiceClientFactory.create(XxxApi::class.java)` to expose `RestServiceClient<XxxApi>`. Remote data sources explicitly pick `client.authenticated.execute { api -> ... }` (attaches bearer tokens and refreshes on HTTP 401) or `client.unauthenticated.execute { api -> ... }` (no bearer token, no refresh), along with `executeForResponse`, `executeNoContent`, and `executeRaw`. Auth services (such as `AuthApi.refreshToken`) wrap their interface with `UnauthenticatedRestClientFactory.create(AuthApi::class.java)` to expose `UnauthenticatedRestClient<AuthApi>`, keeping the Hilt graph free of cycles.
+- **REST:** Split endpoints with different auth policies into dedicated Retrofit interfaces (e.g., `PaymentApi` for authenticated calls and `PublicPaymentApi` for public calls). In DI, wrap each interface with `RestClientFactory.create(retrofit, XxxApi::class.java)` using `@AuthenticatedRetrofit` or `@UnauthenticatedRetrofit` to expose `RestClient<XxxApi>`. Remote data sources hold only `RestClient<XxxApi>` (never the raw Retrofit interface) and call `execute`, `executeForResponse`, `executeNoContent`, or `executeRaw` directly under that interface's single compile-time auth policy. Auth services (such as `AuthApi.refreshToken`) pass `@UnauthenticatedRetrofit` into `RestClientFactory.create(retrofit, AuthApi::class.java)`, keeping the Hilt graph free of cycles.
 - **gRPC:** `GrpcModule` provides one shared `ManagedChannel` (with `GrpcAcceptLanguageInterceptor` only). In DI, wrap feature stubs with `GrpcServiceClientFactory.create(stub)` to expose `GrpcServiceClient<S>` — hiding the raw stub so feature data sources explicitly choose `executeAuthenticated { stub -> ... }` (attaches pre-built `GrpcAuthInterceptor` and refreshes/retries once on `UNAUTHENTICATED`) or `executeUnauthenticated { stub -> ... }` (no bearer token, no refresh), and their streaming equivalents. Auth services (such as `AuthService.RefreshToken`) wrap their stub with `UnauthenticatedGrpcClientFactory.create(stub)` to expose `UnauthenticatedGrpcClient<S>`, keeping the Hilt graph free of cycles.
 
 ---
@@ -76,9 +76,9 @@ Request (AuthenticatedOkHttpClient)
 
 ---
 
-## 4. `RestServiceClient`, `RestCallScope` & Standard Error Mapping
+## 4. `RestClient` & Standard Error Mapping
 
-Every Retrofit remote data source injects a scoped client (`RestServiceClient<XxxApi>` or `UnauthenticatedRestClient<XxxApi>`) and calls one of four `RestCallScope` methods depending on what the endpoint returns. All four methods delegate to `RestCallRunner`, offloading execution onto `@IoDispatcher` so network calls, JSON decoding, and error-body parsing are main-safe:
+Every Retrofit remote data source injects one `RestClient<XxxApi>` per Retrofit interface (each interface bound to either `@AuthenticatedRetrofit` or `@UnauthenticatedRetrofit`) and calls one of four methods depending on what the endpoint returns. All four methods delegate to `RestCallRunner`, offloading execution onto `@IoDispatcher` so network calls, JSON decoding, and error-body parsing are main-safe:
 
 | Method | Return Type | When to Use |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ interface ProfileApi {
 }
 ```
 
-### Step 2: Provide a scoped `RestServiceClient`
+### Step 2: Provide a scoped `RestClient`
 
 ```kotlin
 @Module
@@ -131,25 +131,26 @@ object ProfileApiModule {
     @Provides
     @Singleton
     fun provideProfileRestClient(
-        factory: RestServiceClientFactory,
-    ): RestServiceClient<ProfileApi> {
-        return factory.create(ProfileApi::class.java)
+        @AuthenticatedRetrofit retrofit: Retrofit,
+        factory: RestClientFactory,
+    ): RestClient<ProfileApi> {
+        return factory.create(retrofit, ProfileApi::class.java)
     }
 }
 ```
 
-For auth services (such as `AuthApi`), inject `UnauthenticatedRestClientFactory` and provide `UnauthenticatedRestClient<AuthApi>` instead to avoid circular Hilt dependencies.
+For public endpoints (such as `PublicPaymentApi`) or auth services (such as `AuthApi`), inject `@UnauthenticatedRetrofit` into the provider instead.
 
-### Step 3: Inject `RestServiceClient` in the remote data source
+### Step 3: Inject `RestClient` in the remote data source
 
 ```kotlin
 @Singleton
 class ProfileRemoteDataSourceImpl @Inject constructor(
-    private val profileRestClient: RestServiceClient<ProfileApi>,
+    private val profileRestClient: RestClient<ProfileApi>,
 ) : ProfileRemoteDataSource {
 
     override suspend fun getProfile(): Result<ProfileDto> =
-        profileRestClient.authenticated.execute { api -> api.getProfile() }
+        profileRestClient.execute { api -> api.getProfile() }
 }
 ```
 
@@ -158,7 +159,7 @@ class ProfileRemoteDataSourceImpl @Inject constructor(
 ## 7. Conventions & Gotchas
 
 - **Return typed `Response<...>` envelopes in Retrofit interfaces:** Wrap JSON DTOs in `Response<ApiResponseBody.Success<T>>` (use `Response<Unit>` for 204/no-content and `Response<ResponseBody>` only for non-envelope raw endpoints) so Retrofit handles success deserialization while `RestCallRunner` handles unwrapping and error mapping.
-- **Hold scoped REST clients, not raw Retrofit interfaces:** In feature DI modules, wrap Retrofit interfaces via `RestServiceClientFactory.create(XxxApi::class.java)` (or `UnauthenticatedRestClientFactory.create(XxxApi::class.java)` for auth services) so remote data sources never hold raw API interfaces and explicitly select `.authenticated` or `.unauthenticated` per call.
+- **Hold scoped `RestClient` instances, not raw Retrofit interfaces:** Split mixed-auth features into separate Retrofit interfaces (e.g., `PaymentApi` vs `PublicPaymentApi`) and wrap each interface in DI via `RestClientFactory.create(retrofit, XxxApi::class.java)` with `@AuthenticatedRetrofit` or `@UnauthenticatedRetrofit`, so remote data sources never hold raw API interfaces and each interface has one compile-time auth policy.
 - **Hold scoped gRPC clients, not raw stubs:** In feature DI modules, wrap stubs via `GrpcServiceClientFactory.create(stub)` (or `UnauthenticatedGrpcClientFactory.create(stub)` for auth services) so remote data sources never hold raw stubs and cannot invoke an RPC with the wrong auth policy at compile time.
 - **Never hardcode `API_URL`:** `NetworkModule` reads `BuildConfig.API_URL` populated from `secrets.properties` via `upk.secrets`.
 - **No sensitive logging in release:** Keep OkHttp logging at `BASIC` or lower in release builds; never log `Authorization` headers or tokens.

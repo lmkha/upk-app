@@ -22,7 +22,7 @@ class RestAuthRemoteDataSourceImplTest {
                 ApiResponseBody.Success(data = expectedDto, message = "ok"),
             ),
         )
-        val fakeRestClient = FakeUnauthenticatedRestClient<AuthApi>(fakeApi)
+        val fakeRestClient = FakeRestClient<AuthApi>(fakeApi)
         val dataSource = RestAuthRemoteDataSourceImpl(fakeRestClient)
 
         val result = dataSource.refreshToken("old-refresh")
@@ -34,7 +34,7 @@ class RestAuthRemoteDataSourceImplTest {
     }
 
     @Test
-    fun `refreshToken propagates failure from UnauthenticatedRestClient`() = runBlocking {
+    fun `refreshToken propagates failure from RestClient`() = runBlocking {
         val expectedError = ApiException(
             code = "UNAUTHENTICATED",
             message = "Refresh token expired",
@@ -49,7 +49,7 @@ class RestAuthRemoteDataSourceImplTest {
                 ),
             ),
         )
-        val fakeRestClient = FakeUnauthenticatedRestClient<AuthApi>(fakeApi).apply {
+        val fakeRestClient = FakeRestClient<AuthApi>(fakeApi).apply {
             executeError = expectedError
         }
         val dataSource = RestAuthRemoteDataSourceImpl(fakeRestClient)

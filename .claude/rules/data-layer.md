@@ -15,7 +15,7 @@ repository/           <Feature>RepositoryImpl implementing the domain interface
 local/datasource/     <Feature>LocalDataSource interface + Impl (DataStore access)
 local/datastore/      proto Serializer objects
 remote/api/           Retrofit API interface (<Feature>Api)
-remote/datasource/    <Feature>RemoteDataSource interface + Impl injecting scoped RestServiceClient/GrpcServiceClient
+remote/datasource/    <Feature>RemoteDataSource interface + Impl injecting scoped RestClient/GrpcServiceClient
 remote/dto/           response DTOs
 remote/payloads/      request bodies
 ```
@@ -39,7 +39,7 @@ remote/payloads/      request bodies
 
 ## Remote data sources
 
-- REST shares one OkHttp `ConnectionPool` and `Dispatcher` across `@UnauthenticatedOkHttpClient` and `@AuthenticatedOkHttpClient` (derived via `baseClient.newBuilder()`). In DI, wrap Retrofit interfaces with `RestServiceClientFactory.create(XxxApi::class.java)` (`RestServiceClient<A>`) — or `UnauthenticatedRestClientFactory.create(XxxApi::class.java)` (`UnauthenticatedRestClient<A>`) for auth services to avoid Hilt cycles. Remote data sources hold only the scoped client (never the raw Retrofit interface) and call `client.authenticated.execute { api -> ... }` / `client.unauthenticated.execute { api -> ... }` (or `executeForResponse`, `executeNoContent`, `executeRaw`). `RestCallRunner` already handles IO offloading, success/error envelopes (`ApiResponseBody`), empty bodies, and `ApiException`; do not re-implement that logic.
+- REST shares one OkHttp `ConnectionPool` and `Dispatcher` across `@UnauthenticatedOkHttpClient` and `@AuthenticatedOkHttpClient` (derived via `baseClient.newBuilder()`). Split endpoints with different auth policies into dedicated Retrofit interfaces (e.g., `PaymentApi` vs `PublicPaymentApi`, `AuthApi`). In DI, wrap each interface with `RestClientFactory.create(retrofit, XxxApi::class.java)` (`RestClient<A>`), passing `@AuthenticatedRetrofit` or `@UnauthenticatedRetrofit` so `RestClientFactory` stays free of auth dependencies and avoids Hilt cycles. Remote data sources hold only the scoped `RestClient<A>` (never the raw Retrofit interface) and call `execute`, `executeForResponse`, `executeNoContent`, or `executeRaw`. `RestCallRunner` already handles IO offloading, success/error envelopes (`ApiResponseBody`), empty bodies, and `ApiException`; do not re-implement that logic.
 - Retrofit API interfaces return typed `Response<ApiResponseBody.Success<Dto>>` (or `Response<Unit>` for no-content endpoints and `Response<ResponseBody>` for non-envelope raw endpoints); Retrofit's `kotlinx.serialization` converter handles success decoding.
 - DTOs are `@Serializable` data classes under `remote/dto/` (request bodies under `remote/payloads/`), with `@SerialName` when the JSON key differs from the Kotlin name.
 - Never catch `CancellationException`; if you must catch `Exception`, call `currentCoroutineContext().ensureActive()` first (see `RestCallRunner`).
