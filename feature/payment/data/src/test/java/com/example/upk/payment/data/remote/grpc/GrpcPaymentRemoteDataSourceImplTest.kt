@@ -40,8 +40,8 @@ class GrpcPaymentRemoteDataSourceImplTest {
                 }
             },
         )
-        val fakeGrpcApiClient = FakeGrpcApiClient()
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val fakeClient = FakeGrpcServiceClient(createStub(service))
+        val dataSource = GrpcPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.createBinding()
 
@@ -53,7 +53,8 @@ class GrpcPaymentRemoteDataSourceImplTest {
             ),
             result.getOrThrow(),
         )
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(1, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(0, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, service.createBindingCallCount)
         val capturedRequest = service.lastCreateBindingRequest
         assertEquals(CreateBindingDefaults.METHOD, capturedRequest?.method)
@@ -76,13 +77,14 @@ class GrpcPaymentRemoteDataSourceImplTest {
                 }
             },
         )
-        val fakeGrpcApiClient = FakeGrpcApiClient()
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val fakeClient = FakeGrpcServiceClient(createStub(service))
+        val dataSource = GrpcPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.createBinding()
 
         assertTrue(result.exceptionOrNull() is IllegalStateException)
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(1, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(0, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, service.createBindingCallCount)
     }
 
@@ -97,13 +99,14 @@ class GrpcPaymentRemoteDataSourceImplTest {
                 }
             },
         )
-        val fakeGrpcApiClient = FakeGrpcApiClient()
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val fakeClient = FakeGrpcServiceClient(createStub(service))
+        val dataSource = GrpcPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.createBinding()
 
         assertTrue(result.exceptionOrNull() is IllegalStateException)
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(1, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(0, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, service.createBindingCallCount)
     }
 
@@ -118,18 +121,19 @@ class GrpcPaymentRemoteDataSourceImplTest {
                 }
             },
         )
-        val fakeGrpcApiClient = FakeGrpcApiClient()
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val fakeClient = FakeGrpcServiceClient(createStub(service))
+        val dataSource = GrpcPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.createBinding()
 
         assertTrue(result.exceptionOrNull() is IllegalStateException)
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(1, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(0, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, service.createBindingCallCount)
     }
 
     @Test
-    fun `createBinding propagates failure from GrpcApiClient`() = runBlocking {
+    fun `createBinding propagates failure from GrpcServiceClient`() = runBlocking {
         val expectedError = ApiException(
             code = "PAYMENT_BINDING_INVALID",
             message = "Binding request is invalid",
@@ -143,15 +147,16 @@ class GrpcPaymentRemoteDataSourceImplTest {
                 }
             },
         )
-        val fakeGrpcApiClient = FakeGrpcApiClient().apply {
+        val fakeClient = FakeGrpcServiceClient(createStub(service)).apply {
             executeError = expectedError
         }
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val dataSource = GrpcPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.createBinding()
 
         assertSame(expectedError, result.exceptionOrNull())
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(1, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(0, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, service.createBindingCallCount)
     }
 
@@ -189,8 +194,8 @@ class GrpcPaymentRemoteDataSourceImplTest {
                 }
             },
         )
-        val fakeGrpcApiClient = FakeGrpcApiClient()
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val fakeClient = FakeGrpcServiceClient(createStub(service))
+        val dataSource = GrpcPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.getAvailablePaymentProviders()
 
@@ -219,7 +224,8 @@ class GrpcPaymentRemoteDataSourceImplTest {
             ),
             result.getOrThrow(),
         )
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(0, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(1, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, service.getAvailablePaymentProvidersCallCount)
     }
 
@@ -231,18 +237,19 @@ class GrpcPaymentRemoteDataSourceImplTest {
                     getAvailablePaymentProvidersResponse {}
                 },
             )
-            val fakeGrpcApiClient = FakeGrpcApiClient()
-            val dataSource = createDataSource(service, fakeGrpcApiClient)
+            val fakeClient = FakeGrpcServiceClient(createStub(service))
+            val dataSource = GrpcPaymentRemoteDataSourceImpl(fakeClient)
 
             val result = dataSource.getAvailablePaymentProviders()
 
             assertEquals(emptyList<PaymentProviderDto>(), result.getOrThrow())
-            assertEquals(1, fakeGrpcApiClient.executeCallCount)
+            assertEquals(0, fakeClient.authenticatedExecuteCallCount)
+            assertEquals(1, fakeClient.unauthenticatedExecuteCallCount)
             assertEquals(1, service.getAvailablePaymentProvidersCallCount)
         }
 
     @Test
-    fun `getAvailablePaymentProviders propagates failure from GrpcApiClient`() = runBlocking {
+    fun `getAvailablePaymentProviders propagates failure from GrpcServiceClient`() = runBlocking {
         val expectedError = ApiException(
             code = "PROVIDERS_UNAVAILABLE",
             message = "Unable to load payment providers",
@@ -252,22 +259,22 @@ class GrpcPaymentRemoteDataSourceImplTest {
                 getAvailablePaymentProvidersResponse {}
             },
         )
-        val fakeGrpcApiClient = FakeGrpcApiClient().apply {
+        val fakeClient = FakeGrpcServiceClient(createStub(service)).apply {
             executeError = expectedError
         }
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val dataSource = GrpcPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.getAvailablePaymentProviders()
 
         assertSame(expectedError, result.exceptionOrNull())
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(0, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(1, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, service.getAvailablePaymentProvidersCallCount)
     }
 
-    private fun createDataSource(
+    private fun createStub(
         service: FakePaymentService,
-        grpcApiClient: FakeGrpcApiClient,
-    ): GrpcPaymentRemoteDataSourceImpl {
+    ): PaymentServiceGrpcKt.PaymentServiceCoroutineStub {
         val serverName = InProcessServerBuilder.generateName()
         val server = grpcCleanup.register(
             InProcessServerBuilder.forName(serverName)
@@ -282,8 +289,7 @@ class GrpcPaymentRemoteDataSourceImplTest {
                 .build(),
         )
         checkNotNull(server)
-        val stub = PaymentServiceGrpcKt.PaymentServiceCoroutineStub(channel)
-        return GrpcPaymentRemoteDataSourceImpl(stub, grpcApiClient)
+        return PaymentServiceGrpcKt.PaymentServiceCoroutineStub(channel)
     }
 
     private class FakePaymentService(

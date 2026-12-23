@@ -29,8 +29,8 @@ class GrpcAuthRemoteDataSourceImplTest {
                 refreshToken = "new-refresh"
             }
         }
-        val fakeGrpcApiClient = FakeGrpcApiClient()
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val fakeClient = FakeUnauthenticatedGrpcClient(createStub(service))
+        val dataSource = GrpcAuthRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.refreshToken("old-refresh")
 
@@ -41,7 +41,7 @@ class GrpcAuthRemoteDataSourceImplTest {
             ),
             result.getOrThrow(),
         )
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(1, fakeClient.executeCallCount)
         assertEquals(1, service.callCount)
         assertEquals("old-refresh", service.lastRequest?.refreshToken)
     }
@@ -54,13 +54,13 @@ class GrpcAuthRemoteDataSourceImplTest {
                 refreshToken = "new-refresh"
             }
         }
-        val fakeGrpcApiClient = FakeGrpcApiClient()
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val fakeClient = FakeUnauthenticatedGrpcClient(createStub(service))
+        val dataSource = GrpcAuthRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.refreshToken("old-refresh")
 
         assertTrue(result.exceptionOrNull() is IllegalStateException)
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(1, fakeClient.executeCallCount)
         assertEquals(1, service.callCount)
     }
 
@@ -72,18 +72,18 @@ class GrpcAuthRemoteDataSourceImplTest {
                 refreshToken = ""
             }
         }
-        val fakeGrpcApiClient = FakeGrpcApiClient()
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val fakeClient = FakeUnauthenticatedGrpcClient(createStub(service))
+        val dataSource = GrpcAuthRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.refreshToken("old-refresh")
 
         assertTrue(result.exceptionOrNull() is IllegalStateException)
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(1, fakeClient.executeCallCount)
         assertEquals(1, service.callCount)
     }
 
     @Test
-    fun `refreshToken propagates failure from GrpcApiClient`() = runBlocking {
+    fun `refreshToken propagates failure from UnauthenticatedGrpcClient`() = runBlocking {
         val expectedError = ApiException(
             code = "UNAUTHENTICATED",
             message = "Refresh token expired",
@@ -94,23 +94,22 @@ class GrpcAuthRemoteDataSourceImplTest {
                 refreshToken = "unused-refresh"
             }
         }
-        val fakeGrpcApiClient = FakeGrpcApiClient().apply {
+        val fakeClient = FakeUnauthenticatedGrpcClient(createStub(service)).apply {
             executeError = expectedError
         }
-        val dataSource = createDataSource(service, fakeGrpcApiClient)
+        val dataSource = GrpcAuthRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.refreshToken("expired-refresh")
 
         assertSame(expectedError, result.exceptionOrNull())
-        assertEquals(1, fakeGrpcApiClient.executeCallCount)
+        assertEquals(1, fakeClient.executeCallCount)
         assertEquals(1, service.callCount)
         assertEquals("expired-refresh", service.lastRequest?.refreshToken)
     }
 
-    private fun createDataSource(
+    private fun createStub(
         service: FakeAuthService,
-        grpcApiClient: FakeGrpcApiClient,
-    ): GrpcAuthRemoteDataSourceImpl {
+    ): AuthServiceGrpcKt.AuthServiceCoroutineStub {
         val serverName = InProcessServerBuilder.generateName()
         val server = grpcCleanup.register(
             InProcessServerBuilder.forName(serverName)
@@ -125,8 +124,7 @@ class GrpcAuthRemoteDataSourceImplTest {
                 .build(),
         )
         checkNotNull(server)
-        val stub = AuthServiceGrpcKt.AuthServiceCoroutineStub(channel)
-        return GrpcAuthRemoteDataSourceImpl(stub, grpcApiClient)
+        return AuthServiceGrpcKt.AuthServiceCoroutineStub(channel)
     }
 
     private class FakeAuthService(

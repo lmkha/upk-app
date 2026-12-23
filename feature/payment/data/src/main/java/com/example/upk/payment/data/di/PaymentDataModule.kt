@@ -1,6 +1,7 @@
 package com.example.upk.payment.data.di
 
-import com.example.upk.core.data.remote.grpc.AuthenticatedGrpcChannel
+import com.example.upk.core.data.remote.grpc.GrpcServiceClient
+import com.example.upk.core.data.remote.grpc.GrpcServiceClientFactory
 import com.example.upk.core.data.remote.rest.UnauthenticatedRetrofit
 import com.example.upk.core.grpcproto.payment.v1.PaymentServiceGrpcKt
 import com.example.upk.payment.data.remote.PaymentRemoteDataSource
@@ -43,10 +44,11 @@ abstract class PaymentDataModule {
 
         @Provides
         @Singleton
-        fun providePaymentServiceStub(
-            @AuthenticatedGrpcChannel channel: ManagedChannel,
-        ): PaymentServiceGrpcKt.PaymentServiceCoroutineStub {
-            return PaymentServiceGrpcKt.PaymentServiceCoroutineStub(channel)
+        fun providePaymentGrpcClient(
+            channel: ManagedChannel,
+            factory: GrpcServiceClientFactory,
+        ): GrpcServiceClient<PaymentServiceGrpcKt.PaymentServiceCoroutineStub> {
+            return factory.create(PaymentServiceGrpcKt.PaymentServiceCoroutineStub(channel))
         }
     }
 }

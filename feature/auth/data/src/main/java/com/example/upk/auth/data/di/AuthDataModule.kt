@@ -15,7 +15,8 @@ import com.example.upk.auth.data.remote.rest.AuthApi
 import com.example.upk.auth.data.remote.rest.RestAuthRemoteDataSourceImpl
 import com.example.upk.auth.data.token.TokenProviderImpl
 import com.example.upk.core.data.remote.TokenProvider
-import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcChannel
+import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClient
+import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClientFactory
 import com.example.upk.core.data.remote.rest.UnauthenticatedRetrofit
 import com.example.upk.core.grpcproto.auth.v1.AuthServiceGrpcKt
 import dagger.Binds
@@ -71,10 +72,11 @@ abstract class AuthModule {
 
         @Provides
         @Singleton
-        fun provideAuthServiceStub(
-            @UnauthenticatedGrpcChannel channel: ManagedChannel,
-        ): AuthServiceGrpcKt.AuthServiceCoroutineStub {
-            return AuthServiceGrpcKt.AuthServiceCoroutineStub(channel)
+        fun provideAuthGrpcClient(
+            channel: ManagedChannel,
+            factory: UnauthenticatedGrpcClientFactory,
+        ): UnauthenticatedGrpcClient<AuthServiceGrpcKt.AuthServiceCoroutineStub> {
+            return factory.create(AuthServiceGrpcKt.AuthServiceCoroutineStub(channel))
         }
 
         @Provides

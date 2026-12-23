@@ -2,31 +2,29 @@ package com.example.upk.auth.data.remote.grpc
 
 import com.example.upk.auth.data.remote.AuthRemoteDataSource
 import com.example.upk.auth.data.remote.RefreshTokenDto
-import com.example.upk.core.data.remote.grpc.GrpcApiClient
-import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcApiClient
+import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClient
 import com.example.upk.core.grpcproto.auth.v1.AuthServiceGrpcKt
 import com.example.upk.core.grpcproto.auth.v1.refreshTokenRequest
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * gRPC implementation of [AuthRemoteDataSource] bound to the unauthenticated channel.
+ * gRPC implementation of [AuthRemoteDataSource] using the shared gRPC channel.
  *
- * Delegates execution to [GrpcApiClient] qualified with [UnauthenticatedGrpcApiClient] to avoid
- * Hilt dependency cycles and refresh recursion.
+ * Holds only an [UnauthenticatedGrpcClient] (never the raw stub) so calls never attach bearer
+ * metadata and cannot create Hilt dependency cycles or refresh recursion.
  */
 @Singleton
 class GrpcAuthRemoteDataSourceImpl @Inject constructor(
-    private val authServiceStub: AuthServiceGrpcKt.AuthServiceCoroutineStub,
-    @UnauthenticatedGrpcApiClient private val grpcApiClient: GrpcApiClient,
+    private val authGrpcClient: UnauthenticatedGrpcClient<AuthServiceGrpcKt.AuthServiceCoroutineStub>,
 ) : AuthRemoteDataSource {
 
     override suspend fun refreshToken(refreshToken: String): Result<RefreshTokenDto> {
-        return grpcApiClient.execute {
+        return authGrpcClient.execute { stub ->
             val request = refreshTokenRequest {
                 this.refreshToken = refreshToken
             }
-            val response = authServiceStub.refreshToken(request)
+            val response = stub.refreshToken(request)
             check(response.accessToken.isNotBlank() && response.refreshToken.isNotBlank()) {
                 "RefreshToken response contained blank tokens"
             }
