@@ -4,6 +4,8 @@ import com.example.upk.core.common.CoreCommonModule
 import com.example.upk.core.common.network.ApiException
 import com.example.upk.payment.data.remote.CreatePaymentBindingDto
 import com.example.upk.payment.data.remote.PaymentProviderDto
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -13,6 +15,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import retrofit2.Response
+import kotlin.coroutines.CoroutineContext
 
 class RestPaymentRemoteDataSourceImplTest {
 
@@ -30,6 +33,7 @@ class RestPaymentRemoteDataSourceImplTest {
         val dataSource = RestPaymentRemoteDataSourceImpl(
             paymentApi = fakeApi,
             json = CoreCommonModule.provideJson(),
+            ioDispatcher = ImmediateDispatcher(),
         )
 
         val result = dataSource.createBinding()
@@ -57,6 +61,7 @@ class RestPaymentRemoteDataSourceImplTest {
         val dataSource = RestPaymentRemoteDataSourceImpl(
             paymentApi = fakeApi,
             json = CoreCommonModule.provideJson(),
+            ioDispatcher = ImmediateDispatcher(),
         )
 
         val result = dataSource.createBinding()
@@ -79,6 +84,7 @@ class RestPaymentRemoteDataSourceImplTest {
         val dataSource = RestPaymentRemoteDataSourceImpl(
             paymentApi = fakeApi,
             json = CoreCommonModule.provideJson(),
+            ioDispatcher = ImmediateDispatcher(),
         )
 
         val result = dataSource.getAvailablePaymentProviders()
@@ -136,6 +142,12 @@ class RestPaymentRemoteDataSourceImplTest {
             return checkNotNull(providersResponse) {
                 "Unexpected getAvailablePaymentProviders call"
             }
+        }
+    }
+
+    private class ImmediateDispatcher : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            block.run()
         }
     }
 }

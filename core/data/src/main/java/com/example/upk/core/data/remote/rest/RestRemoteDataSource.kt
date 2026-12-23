@@ -5,8 +5,10 @@ import com.example.upk.core.common.errors.EmptyResponseBodyException
 import com.example.upk.core.common.errors.NonJsonFormatException
 import com.example.upk.core.common.network.ApiException
 import com.example.upk.core.common.network.ApiResponseBody
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.ResponseBody
@@ -14,7 +16,8 @@ import retrofit2.Response
 
 /**
  * Base class for Retrofit remote data sources that standardizes JSON envelope decoding,
- * HTTP error mapping, and coroutine cancellation handling.
+ * HTTP error mapping, coroutine cancellation handling, and offloading execution onto
+ * [ioDispatcher] so response/error body reading and JSON decoding are main-safe.
  *
  * Choose the execution method that matches the level of response detail required:
  * - [execute]: Default choice when only the unwrapped payload `T` is needed.
@@ -23,7 +26,10 @@ import retrofit2.Response
  * - [executeRaw]: When the endpoint does not return the standard [ApiResponseBody] JSON envelope
  *   (e.g., file downloads, binary streams, or plain text).
  */
-abstract class RestRemoteDataSource(protected val json: Json) {
+abstract class RestRemoteDataSource(
+    protected val json: Json,
+    protected val ioDispatcher: CoroutineDispatcher,
+) {
 
     /**
      * Executes [request], decodes the [ApiResponseBody.Success] envelope, and returns the unwrapped
@@ -47,8 +53,8 @@ abstract class RestRemoteDataSource(protected val json: Json) {
      */
     protected suspend inline fun <reified T> executeForResponse(
         crossinline request: suspend () -> Response<ResponseBody>,
-    ): Result<ApiResponse<T>> {
-        return executeRaw(request).mapCatching { response ->
+    ): Result<ApiResponse<T>> = withContext(ioDispatcher) {
+        executeRaw(request).mapCatching { response ->
             val successString = response.body()?.string()
 
             if (successString.isNullOrBlank()) {
@@ -81,8 +87,8 @@ abstract class RestRemoteDataSource(protected val json: Json) {
      */
     protected suspend inline fun executeRaw(
         crossinline request: suspend () -> Response<ResponseBody>,
-    ): Result<Response<ResponseBody>> {
-        return try {
+    ): Result<Response<ResponseBody>> = withContext(ioDispatcher) {
+        try {
             val response = request()
 
             if (response.isSuccessful) {

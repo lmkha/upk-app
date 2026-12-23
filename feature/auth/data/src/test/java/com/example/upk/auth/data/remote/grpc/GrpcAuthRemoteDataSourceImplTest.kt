@@ -19,6 +19,8 @@ import io.grpc.inprocess.InProcessServerBuilder
 import io.grpc.testing.GrpcCleanupRule
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -26,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 class GrpcAuthRemoteDataSourceImplTest {
 
@@ -238,7 +241,13 @@ class GrpcAuthRemoteDataSourceImplTest {
         )
         checkNotNull(server)
         val stub = AuthServiceGrpcKt.AuthServiceCoroutineStub(channel)
-        return GrpcAuthRemoteDataSourceImpl(stub)
+        return GrpcAuthRemoteDataSourceImpl(stub, ImmediateDispatcher())
+    }
+
+    private class ImmediateDispatcher : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            block.run()
+        }
     }
 
     private class FakeAuthService(

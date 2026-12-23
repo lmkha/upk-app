@@ -443,9 +443,10 @@ class GrpcPaymentRemoteDataSourceImplTest {
         )
         checkNotNull(server)
         val stub = PaymentServiceGrpcKt.PaymentServiceCoroutineStub(channel)
-        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+        val ioDispatcher = ImmediateDispatcher()
+        val coordinator = TokenRefreshCoordinator(tokenProvider, ioDispatcher)
         return TestHarness(
-            dataSource = GrpcPaymentRemoteDataSourceImpl(stub, coordinator),
+            dataSource = GrpcPaymentRemoteDataSourceImpl(stub, coordinator, ioDispatcher),
             receivedAuthHeaders = receivedAuthHeaders,
         )
     }

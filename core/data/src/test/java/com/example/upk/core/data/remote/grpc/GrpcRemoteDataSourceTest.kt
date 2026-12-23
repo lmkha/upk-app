@@ -37,7 +37,8 @@ class GrpcRemoteDataSourceTest {
 
     private class TestGrpcRemoteDataSource(
         tokenRefreshCoordinator: TokenRefreshCoordinator? = null,
-    ) : GrpcRemoteDataSource(tokenRefreshCoordinator) {
+        ioDispatcher: CoroutineDispatcher = ImmediateDispatcher(),
+    ) : GrpcRemoteDataSource(ioDispatcher, tokenRefreshCoordinator) {
         suspend fun <T> call(
             retryOnUnauthenticated: Boolean = true,
             request: suspend () -> T,
@@ -417,6 +418,87 @@ class GrpcRemoteDataSourceTest {
             fail("expected CancellationException")
         } catch (expected: CancellationException) {
             // executeStream must not swallow cancellation
+        }
+    }
+
+    @Test
+    fun `execute runs token lookup and request on ioDispatcher`() = runBlocking {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "grpc-io-test")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        try {
+            val callerThread = Thread.currentThread().name
+            var tokenLookupThread: String? = null
+            var requestThread: String? = null
+            val tokenProvider = object : TokenProvider {
+                override fun getAccessToken(): String? {
+                    tokenLookupThread = Thread.currentThread().name
+                    return "token"
+                }
+
+                override fun refreshToken(transport: AuthTransport): String? = null
+
+                override fun clearTokens() = Unit
+            }
+            val coordinator = TokenRefreshCoordinator(tokenProvider, ioDispatcher)
+            val dataSource = TestGrpcRemoteDataSource(coordinator, ioDispatcher)
+
+            val result = dataSource.call {
+                requestThread = Thread.currentThread().name
+                "ok"
+            }
+
+            assertEquals("ok", result.getOrThrow())
+            assertEquals("grpc-io-test", tokenLookupThread)
+            assertEquals("grpc-io-test", requestThread)
+            assertTrue(requestThread != callerThread)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `executeStream runs token lookup and upstream flow on ioDispatcher`() = runBlocking {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "grpc-io-test")
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        try {
+            val callerThread = Thread.currentThread().name
+            var tokenLookupThread: String? = null
+            var upstreamThread: String? = null
+            var collectorThread: String? = null
+            val tokenProvider = object : TokenProvider {
+                override fun getAccessToken(): String? {
+                    tokenLookupThread = Thread.currentThread().name
+                    return "token"
+                }
+
+                override fun refreshToken(transport: AuthTransport): String? = null
+
+                override fun clearTokens() = Unit
+            }
+            val coordinator = TokenRefreshCoordinator(tokenProvider, ioDispatcher)
+            val dataSource = TestGrpcRemoteDataSource(coordinator, ioDispatcher)
+            val collected = mutableListOf<String>()
+
+            dataSource.stream {
+                flow {
+                    upstreamThread = Thread.currentThread().name
+                    emit("a")
+                }
+            }.collect { item ->
+                collectorThread = Thread.currentThread().name
+                collected += item
+            }
+
+            assertEquals(listOf("a"), collected)
+            assertEquals("grpc-io-test", tokenLookupThread)
+            assertEquals("grpc-io-test", upstreamThread)
+            assertEquals(callerThread, collectorThread)
+        } finally {
+            executor.shutdownNow()
         }
     }
 
