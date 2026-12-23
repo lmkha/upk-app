@@ -3,6 +3,8 @@ package com.example.upk.auth.data.remote.rest
 import com.example.upk.auth.data.remote.RefreshTokenDto
 import com.example.upk.core.common.CoreCommonModule
 import com.example.upk.core.common.network.ApiException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -12,6 +14,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import retrofit2.Response
+import kotlin.coroutines.CoroutineContext
 
 class RestAuthRemoteDataSourceImplTest {
 
@@ -27,6 +30,7 @@ class RestAuthRemoteDataSourceImplTest {
         val dataSource = RestAuthRemoteDataSourceImpl(
             authApi = fakeApi,
             json = CoreCommonModule.provideJson(),
+            ioDispatcher = ImmediateDispatcher(),
         )
 
         val result = dataSource.refreshToken("old-refresh")
@@ -53,6 +57,7 @@ class RestAuthRemoteDataSourceImplTest {
         val dataSource = RestAuthRemoteDataSourceImpl(
             authApi = fakeApi,
             json = CoreCommonModule.provideJson(),
+            ioDispatcher = ImmediateDispatcher(),
         )
 
         val result = dataSource.refreshToken("expired-refresh")
@@ -87,6 +92,12 @@ class RestAuthRemoteDataSourceImplTest {
             refreshTokenCallCount++
             lastRequest = requestBody
             return response
+        }
+    }
+
+    private class ImmediateDispatcher : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            block.run()
         }
     }
 }

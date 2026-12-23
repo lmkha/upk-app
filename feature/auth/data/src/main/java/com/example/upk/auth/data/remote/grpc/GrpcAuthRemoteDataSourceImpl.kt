@@ -2,9 +2,11 @@ package com.example.upk.auth.data.remote.grpc
 
 import com.example.upk.auth.data.remote.AuthRemoteDataSource
 import com.example.upk.auth.data.remote.RefreshTokenDto
+import com.example.upk.core.common.IoDispatcher
 import com.example.upk.core.data.remote.grpc.GrpcRemoteDataSource
 import com.example.upk.core.grpcproto.auth.v1.AuthServiceGrpcKt
 import com.example.upk.core.grpcproto.auth.v1.refreshTokenRequest
+import kotlinx.coroutines.CoroutineDispatcher
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,7 +19,8 @@ import javax.inject.Singleton
 @Singleton
 class GrpcAuthRemoteDataSourceImpl @Inject constructor(
     private val authServiceStub: AuthServiceGrpcKt.AuthServiceCoroutineStub,
-) : GrpcRemoteDataSource(), AuthRemoteDataSource {
+    @IoDispatcher ioDispatcher: CoroutineDispatcher,
+) : GrpcRemoteDataSource(ioDispatcher), AuthRemoteDataSource {
 
     override suspend fun refreshToken(refreshToken: String): Result<RefreshTokenDto> {
         return execute(retryOnUnauthenticated = false) {

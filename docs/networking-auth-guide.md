@@ -71,7 +71,7 @@ Request (AuthenticatedOkHttpClient)
 
 ## 4. `RestRemoteDataSource` & Standard Error Mapping
 
-Every Retrofit remote data source extends `RestRemoteDataSource(json)` and calls one of three helper methods depending on what the endpoint returns:
+Every Retrofit remote data source extends `RestRemoteDataSource(json, ioDispatcher)` and calls one of three helper methods depending on what the endpoint returns. All three helpers offload execution onto `ioDispatcher` so response/error body reading and JSON decoding are main-safe:
 
 | Method | Return Type | When to Use |
 | --- | --- | --- |
@@ -134,7 +134,8 @@ object ProfileApiModule {
 class ProfileRemoteDataSourceImpl @Inject constructor(
     private val profileApi: ProfileApi,
     json: Json,
-) : RestRemoteDataSource(json), ProfileRemoteDataSource {
+    @IoDispatcher ioDispatcher: CoroutineDispatcher,
+) : RestRemoteDataSource(json, ioDispatcher), ProfileRemoteDataSource {
 
     override suspend fun getProfile(): Result<ProfileDto> =
         execute { profileApi.getProfile() }

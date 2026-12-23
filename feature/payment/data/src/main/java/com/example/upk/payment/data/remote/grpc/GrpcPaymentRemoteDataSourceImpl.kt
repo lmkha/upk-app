@@ -1,5 +1,6 @@
 package com.example.upk.payment.data.remote.grpc
 
+import com.example.upk.core.common.IoDispatcher
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
 import com.example.upk.core.data.remote.grpc.GrpcRemoteDataSource
 import com.example.upk.core.grpcproto.payment.v1.PaymentServiceGrpcKt
@@ -9,6 +10,7 @@ import com.example.upk.payment.data.remote.CreateBindingDefaults
 import com.example.upk.payment.data.remote.CreatePaymentBindingDto
 import com.example.upk.payment.data.remote.PaymentProviderDto
 import com.example.upk.payment.data.remote.PaymentRemoteDataSource
+import kotlinx.coroutines.CoroutineDispatcher
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,7 +24,8 @@ import javax.inject.Singleton
 class GrpcPaymentRemoteDataSourceImpl @Inject constructor(
     private val paymentServiceStub: PaymentServiceGrpcKt.PaymentServiceCoroutineStub,
     tokenRefreshCoordinator: TokenRefreshCoordinator,
-) : GrpcRemoteDataSource(tokenRefreshCoordinator), PaymentRemoteDataSource {
+    @IoDispatcher ioDispatcher: CoroutineDispatcher,
+) : GrpcRemoteDataSource(ioDispatcher, tokenRefreshCoordinator), PaymentRemoteDataSource {
 
     override suspend fun createBinding(): Result<CreatePaymentBindingDto> {
         return execute {

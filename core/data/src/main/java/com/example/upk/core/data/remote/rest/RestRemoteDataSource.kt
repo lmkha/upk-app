@@ -5,8 +5,10 @@ import com.example.upk.core.common.errors.EmptyResponseBodyException
 import com.example.upk.core.common.errors.NonJsonFormatException
 import com.example.upk.core.common.network.ApiException
 import com.example.upk.core.common.network.ApiResponseBody
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.ResponseBody
@@ -14,7 +16,8 @@ import retrofit2.Response
 
 /**
  * Base class for Retrofit remote data sources that standardizes JSON envelope decoding,
- * HTTP error mapping, and coroutine cancellation handling.
+ * HTTP error mapping, coroutine cancellation handling, and offloading execution onto
+ * [ioDispatcher] so response/error body reading and JSON decoding are main-safe.
  *
  * Choose the execution method that matches the level of response detail required:
  * - [execute]: Default choice when only the unwrapped payload `T` is needed.
@@ -23,7 +26,10 @@ import retrofit2.Response
  * - [executeRaw]: When the endpoint does not return the standard [ApiResponseBody] JSON envelope
  *   (e.g., file downloads, binary streams, or plain text).
  */
-abstract class RestRemoteDataSource(protected val json: Json) {
+abstract class RestRemoteDataSource(
+    protected val json: Json,
+    private val ioDispatcher: CoroutineDispatcher,
+) {
 
     /**
      * Executes [request], decodes the [ApiResponseBody.Success] envelope, and returns the unwrapped
@@ -33,7 +39,7 @@ abstract class RestRemoteDataSource(protected val json: Json) {
      * If HTTP headers or status codes are required, use [executeForResponse] instead.
      */
     protected suspend inline fun <reified T> execute(
-        crossinline request: suspend () -> Response<ResponseBody>,
+        noinline request: suspend () -> Response<ResponseBody>,
     ): Result<T> = executeForResponse<T>(request).map { it.data }
 
     /**
@@ -46,23 +52,40 @@ abstract class RestRemoteDataSource(protected val json: Json) {
      * returning only a `Location` header).
      */
     protected suspend inline fun <reified T> executeForResponse(
-        crossinline request: suspend () -> Response<ResponseBody>,
-    ): Result<ApiResponse<T>> {
-        return executeRaw(request).mapCatching { response ->
+        noinline request: suspend () -> Response<ResponseBody>,
+    ): Result<ApiResponse<T>> = executeDecoded(
+        emptyBodyValue = Unit as? T,
+        decode = { serializerJson, raw ->
+            serializerJson.decodeFromString<ApiResponseBody.Success<T>>(raw)
+        },
+        request = request,
+    )
+
+    /**
+     * Executes [request] and decodes the [ApiResponseBody.Success] envelope on [ioDispatcher].
+     *
+     * Kept non-inline so subclasses in other packages do not generate `withContext` lambdas that
+     * access `protected` members of [RestRemoteDataSource] across package boundaries (which throws
+     * `IllegalAccessError` on the JVM).
+     */
+    protected suspend fun <T> executeDecoded(
+        emptyBodyValue: T?,
+        decode: (Json, String) -> ApiResponseBody.Success<T>,
+        request: suspend () -> Response<ResponseBody>,
+    ): Result<ApiResponse<T>> = withContext(ioDispatcher) {
+        executeRawOnCurrentContext(request).mapCatching { response ->
             val successString = response.body()?.string()
 
             if (successString.isNullOrBlank()) {
-                if (Unit is T) {
-                    ApiResponse(
-                        data = Unit as T,
-                        code = response.code(),
-                        headers = response.headers(),
-                    )
-                } else {
-                    throw EmptyResponseBodyException(httpCode = response.code())
-                }
+                val data = emptyBodyValue
+                    ?: throw EmptyResponseBodyException(httpCode = response.code())
+                ApiResponse(
+                    data = data,
+                    code = response.code(),
+                    headers = response.headers(),
+                )
             } else {
-                val body = json.decodeFromString<ApiResponseBody.Success<T>>(successString)
+                val body = decode(json, successString)
                 ApiResponse(
                     data = body.data,
                     message = body.message,
@@ -79,8 +102,14 @@ abstract class RestRemoteDataSource(protected val json: Json) {
      * Non-2xx responses are still parsed into [ApiException], [EmptyErrorBodyException], or
      * [NonJsonFormatException], and coroutine cancellation is preserved.
      */
-    protected suspend inline fun executeRaw(
-        crossinline request: suspend () -> Response<ResponseBody>,
+    protected suspend fun executeRaw(
+        request: suspend () -> Response<ResponseBody>,
+    ): Result<Response<ResponseBody>> = withContext(ioDispatcher) {
+        executeRawOnCurrentContext(request)
+    }
+
+    private suspend fun executeRawOnCurrentContext(
+        request: suspend () -> Response<ResponseBody>,
     ): Result<Response<ResponseBody>> {
         return try {
             val response = request()

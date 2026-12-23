@@ -7,6 +7,9 @@ import com.example.upk.core.common.errors.NonJsonFormatException
 import com.example.upk.core.common.network.ApiException
 import com.example.upk.core.common.network.FieldError
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -14,18 +17,26 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import okhttp3.Headers
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.BufferedSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import retrofit2.Response
 import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.CoroutineContext
 
 /**
  * execute, executeForResponse and executeRaw are protected, so a small subclass exposes them.
@@ -37,7 +48,9 @@ class RestRemoteDataSourceTest {
     @Serializable
     data class UserDto(val id: Int, val name: String)
 
-    private class TestRestRemoteDataSource : RestRemoteDataSource(CoreCommonModule.provideJson()) {
+    private class TestRestRemoteDataSource(
+        ioDispatcher: CoroutineDispatcher = ImmediateDispatcher(),
+    ) : RestRemoteDataSource(CoreCommonModule.provideJson(), ioDispatcher) {
         suspend fun fetchUser(request: suspend () -> Response<ResponseBody>): Result<UserDto> =
             execute { request() }
 
@@ -260,5 +273,95 @@ class RestRemoteDataSourceTest {
         val result = dataSource.fetchUser { throw CancellationException("spurious") }
 
         assertTrue(result.exceptionOrNull() is CancellationException)
+    }
+
+    // ---------- Dispatcher offloading ----------
+
+    @Test
+    fun `execute runs request and response decoding on ioDispatcher`() = runBlocking {
+        val ioThread = AtomicReference<Thread>()
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "rest-io-test").also(ioThread::set)
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        try {
+            val callerThread = Thread.currentThread()
+            var requestThread: Thread? = null
+            var bodyReadThread: Thread? = null
+            val ioDataSource = TestRestRemoteDataSource(ioDispatcher)
+            val rawResponse = okhttp3.Response.Builder()
+                .request(Request.Builder().url("http://localhost/test").build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .build()
+            val bodyBytes = """{"data":{"id":7,"name":"Kha"},"message":"ok"}"""
+            val recordingBody = object : ResponseBody() {
+                override fun contentType(): MediaType = jsonType
+                override fun contentLength(): Long = -1L
+                override fun source(): BufferedSource {
+                    bodyReadThread = Thread.currentThread()
+                    return Buffer().writeUtf8(bodyBytes)
+                }
+            }
+
+            val result = ioDataSource.fetchUser {
+                requestThread = Thread.currentThread()
+                Response.success(recordingBody, rawResponse)
+            }
+
+            assertEquals(UserDto(7, "Kha"), result.getOrThrow())
+            assertNotNull(ioThread.get())
+            assertSame(ioThread.get(), requestThread)
+            assertSame(ioThread.get(), bodyReadThread)
+            assertNotSame(callerThread, requestThread)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `executeRaw runs request and error parsing on ioDispatcher`() = runBlocking {
+        val ioThread = AtomicReference<Thread>()
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "rest-io-test").also(ioThread::set)
+        }
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        try {
+            val callerThread = Thread.currentThread()
+            var requestThread: Thread? = null
+            var errorBodyReadThread: Thread? = null
+            val ioDataSource = TestRestRemoteDataSource(ioDispatcher)
+            val errorBytes = """{"message":"Forbidden","code":"FORBIDDEN"}"""
+            val recordingErrorBody = object : ResponseBody() {
+                override fun contentType(): MediaType = jsonType
+                override fun contentLength(): Long = -1L
+                override fun source(): BufferedSource {
+                    errorBodyReadThread = Thread.currentThread()
+                    return Buffer().writeUtf8(errorBytes)
+                }
+            }
+
+            val result = ioDataSource.fetchRaw {
+                requestThread = Thread.currentThread()
+                Response.error(403, recordingErrorBody)
+            }
+
+            val exception = result.exceptionOrNull() as ApiException
+            assertEquals("FORBIDDEN", exception.code)
+            assertEquals("Forbidden", exception.message)
+            assertNotNull(ioThread.get())
+            assertSame(ioThread.get(), requestThread)
+            assertSame(ioThread.get(), errorBodyReadThread)
+            assertNotSame(callerThread, requestThread)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    private class ImmediateDispatcher : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            block.run()
+        }
     }
 }

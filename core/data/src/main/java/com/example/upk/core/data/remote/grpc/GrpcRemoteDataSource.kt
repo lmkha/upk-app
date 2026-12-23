@@ -6,20 +6,26 @@ import io.grpc.Metadata
 import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 
 /**
  * Base class for gRPC remote data sources that standardizes Rich Error Model mapping,
- * single-retry access-token refresh on `UNAUTHENTICATED`, and coroutine cancellation handling.
+ * single-retry access-token refresh on `UNAUTHENTICATED`, coroutine cancellation handling, and
+ * offloading execution (including token lookup and synchronous gRPC `ClientInterceptor.start`
+ * hooks) onto [ioDispatcher] for main-safety.
  *
  * Pass `tokenRefreshCoordinator = null` for unauthenticated data sources (such as the auth
  * refresh service itself) to prevent refresh recursion and Hilt dependency cycles.
  */
 abstract class GrpcRemoteDataSource(
+    private val ioDispatcher: CoroutineDispatcher,
     private val tokenRefreshCoordinator: TokenRefreshCoordinator? = null,
     private val errorMapper: GrpcErrorMapper = GrpcErrorMapper,
 ) {
@@ -34,18 +40,18 @@ abstract class GrpcRemoteDataSource(
     protected suspend fun <T> execute(
         retryOnUnauthenticated: Boolean = true,
         request: suspend () -> T,
-    ): Result<T> {
+    ): Result<T> = withContext(ioDispatcher) {
         val failedAccessToken = if (retryOnUnauthenticated) {
             tokenRefreshCoordinator?.currentAccessToken()
         } else {
             null
         }
 
-        return try {
+        try {
             Result.success(request())
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            val grpcError = extractGrpcError(e) ?: return Result.failure(e)
+            val grpcError = extractGrpcError(e) ?: return@withContext Result.failure(e)
             val [status, trailers] = grpcError
 
             if (
@@ -58,7 +64,7 @@ abstract class GrpcRemoteDataSource(
                     transport = AuthTransport.GRPC,
                 )
                 if (newToken != null) {
-                    return executeWithoutRetry(request)
+                    return@withContext executeWithoutRetry(request)
                 }
             }
 
@@ -118,7 +124,7 @@ abstract class GrpcRemoteDataSource(
 
             throw errorMapper.map(status, trailers)
         }
-    }
+    }.flowOn(ioDispatcher)
 
     private suspend fun <T> executeWithoutRetry(
         request: suspend () -> T,
