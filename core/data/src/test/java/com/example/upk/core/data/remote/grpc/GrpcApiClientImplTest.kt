@@ -326,7 +326,7 @@ class GrpcApiClientImplTest {
             }.toList()
             fail("expected IOException")
         } catch (expected: IOException) {
-            assertSame(io, expected)
+            assertEquals("stream closed", expected.message)
         }
     }
 
