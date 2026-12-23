@@ -22,22 +22,19 @@ class RestAuthRemoteDataSourceImplTest {
                 ApiResponseBody.Success(data = expectedDto, message = "ok"),
             ),
         )
-        val fakeRestApiClient = FakeRestApiClient()
-        val dataSource = RestAuthRemoteDataSourceImpl(
-            authApi = fakeApi,
-            restApiClient = fakeRestApiClient,
-        )
+        val fakeRestClient = FakeUnauthenticatedRestClient<AuthApi>(fakeApi)
+        val dataSource = RestAuthRemoteDataSourceImpl(fakeRestClient)
 
         val result = dataSource.refreshToken("old-refresh")
 
         assertEquals(expectedDto, result.getOrThrow())
-        assertEquals(1, fakeRestApiClient.executeCallCount)
+        assertEquals(1, fakeRestClient.executeCallCount)
         assertEquals(1, fakeApi.refreshTokenCallCount)
         assertEquals(RefreshTokenRequest("old-refresh"), fakeApi.lastRequest)
     }
 
     @Test
-    fun `refreshToken propagates failure from RestApiClient`() = runBlocking {
+    fun `refreshToken propagates failure from UnauthenticatedRestClient`() = runBlocking {
         val expectedError = ApiException(
             code = "UNAUTHENTICATED",
             message = "Refresh token expired",
@@ -52,18 +49,15 @@ class RestAuthRemoteDataSourceImplTest {
                 ),
             ),
         )
-        val fakeRestApiClient = FakeRestApiClient().apply {
+        val fakeRestClient = FakeUnauthenticatedRestClient<AuthApi>(fakeApi).apply {
             executeError = expectedError
         }
-        val dataSource = RestAuthRemoteDataSourceImpl(
-            authApi = fakeApi,
-            restApiClient = fakeRestApiClient,
-        )
+        val dataSource = RestAuthRemoteDataSourceImpl(fakeRestClient)
 
         val result = dataSource.refreshToken("expired-refresh")
 
         assertSame(expectedError, result.exceptionOrNull())
-        assertEquals(1, fakeRestApiClient.executeCallCount)
+        assertEquals(1, fakeRestClient.executeCallCount)
         assertEquals(1, fakeApi.refreshTokenCallCount)
         assertEquals(RefreshTokenRequest("expired-refresh"), fakeApi.lastRequest)
     }

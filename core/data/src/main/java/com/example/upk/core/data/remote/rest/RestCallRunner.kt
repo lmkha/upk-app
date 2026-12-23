@@ -1,6 +1,5 @@
 package com.example.upk.core.data.remote.rest
 
-import com.example.upk.core.common.IoDispatcher
 import com.example.upk.core.common.errors.EmptyErrorBodyException
 import com.example.upk.core.common.errors.EmptyResponseBodyException
 import com.example.upk.core.common.errors.NonJsonFormatException
@@ -14,24 +13,22 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.ResponseBody
 import retrofit2.Response
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
- * Default [RestApiClient] implementation that runs every request and error-body decode on
- * [ioDispatcher] while keeping JSON decoding and error mapping encapsulated from feature modules.
+ * Shared execution engine for scoped REST clients. Runs every request and error-body decode on
+ * [ioDispatcher] while handling JSON envelope unwrapping, HTTP error mapping, and coroutine
+ * cancellation preservation.
  */
-@Singleton
-internal class RestApiClientImpl @Inject constructor(
+internal class RestCallRunner(
     private val json: Json,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-) : RestApiClient {
+    private val ioDispatcher: CoroutineDispatcher,
+) {
 
-    override suspend fun <T> execute(
+    suspend fun <T> execute(
         request: suspend () -> Response<ApiResponseBody.Success<T>>,
     ): Result<T> = executeForResponse(request).map { it.data }
 
-    override suspend fun <T> executeForResponse(
+    suspend fun <T> executeForResponse(
         request: suspend () -> Response<ApiResponseBody.Success<T>>,
     ): Result<ApiResponse<T>> = withContext(ioDispatcher) {
         executeChecked(request).mapCatching { response ->
@@ -46,13 +43,13 @@ internal class RestApiClientImpl @Inject constructor(
         }
     }
 
-    override suspend fun executeNoContent(
+    suspend fun executeNoContent(
         request: suspend () -> Response<Unit>,
     ): Result<Unit> = withContext(ioDispatcher) {
         executeChecked(request).map { }
     }
 
-    override suspend fun executeRaw(
+    suspend fun executeRaw(
         request: suspend () -> Response<ResponseBody>,
     ): Result<Response<ResponseBody>> = withContext(ioDispatcher) {
         executeChecked(request)

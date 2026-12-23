@@ -39,15 +39,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 
-class RestApiClientImplTest {
+class RestCallRunnerTest {
 
     data class UserDto(val id: Int, val name: String)
 
     private val jsonType = "application/json".toMediaType()
 
-    private fun createClient(
+    private fun createRunner(
         ioDispatcher: CoroutineDispatcher = ImmediateDispatcher(),
-    ): RestApiClientImpl = RestApiClientImpl(
+    ): RestCallRunner = RestCallRunner(
         json = CoreCommonModule.provideJson(),
         ioDispatcher = ioDispatcher,
     )
@@ -74,19 +74,19 @@ class RestApiClientImplTest {
 
     @Test
     fun `execute unwraps data from success envelope`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
         val envelope = ApiResponseBody.Success(data = UserDto(7, "Kha"), message = "ok")
 
-        val result = client.execute { ok(envelope) }
+        val result = runner.execute { ok(envelope) }
 
         assertEquals(UserDto(7, "Kha"), result.getOrThrow())
     }
 
     @Test
     fun `execute fails with EmptyResponseBodyException when HTTP 200 body is null`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.execute<UserDto> { ok(body = null, code = 200) }
+        val result = runner.execute<UserDto> { ok(body = null, code = 200) }
 
         val exception = result.exceptionOrNull()
         assertTrue(exception is EmptyResponseBodyException)
@@ -95,9 +95,9 @@ class RestApiClientImplTest {
 
     @Test
     fun `execute fails with EmptyResponseBodyException when HTTP 204 body is null`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.execute<UserDto> { ok(body = null, code = 204) }
+        val result = runner.execute<UserDto> { ok(body = null, code = 204) }
 
         val exception = result.exceptionOrNull()
         assertTrue(exception is EmptyResponseBodyException)
@@ -108,11 +108,11 @@ class RestApiClientImplTest {
 
     @Test
     fun `executeForResponse preserves data message status code and headers`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
         val headers = headersOf("Location", "/api/v1/users/7", "ETag", "\"v1\"")
         val envelope = ApiResponseBody.Success(data = UserDto(7, "Kha"), message = "Created")
 
-        val result = client.executeForResponse {
+        val result = runner.executeForResponse {
             ok(body = envelope, code = 201, headers = headers)
         }
 
@@ -126,9 +126,9 @@ class RestApiClientImplTest {
 
     @Test
     fun `executeForResponse fails with EmptyResponseBodyException when body is null`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.executeForResponse<UserDto> { ok(body = null, code = 200) }
+        val result = runner.executeForResponse<UserDto> { ok(body = null, code = 200) }
 
         val exception = result.exceptionOrNull()
         assertTrue(exception is EmptyResponseBodyException)
@@ -139,27 +139,27 @@ class RestApiClientImplTest {
 
     @Test
     fun `executeNoContent succeeds with Unit on HTTP 204 with null body`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.executeNoContent { ok(body = null, code = 204) }
+        val result = runner.executeNoContent { ok(body = null, code = 204) }
 
         assertEquals(Unit, result.getOrThrow())
     }
 
     @Test
     fun `executeNoContent succeeds with Unit on HTTP 200 with Unit body`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.executeNoContent { ok(body = Unit, code = 200) }
+        val result = runner.executeNoContent { ok(body = Unit, code = 200) }
 
         assertEquals(Unit, result.getOrThrow())
     }
 
     @Test
     fun `executeNoContent maps non 2xx json error body to ApiException`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.executeNoContent {
+        val result = runner.executeNoContent {
             error(404, """{"message":"Not found","code":"NOT_FOUND"}""")
         }
 
@@ -172,10 +172,10 @@ class RestApiClientImplTest {
 
     @Test
     fun `executeRaw returns raw Retrofit response without decoding json envelope`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
         val headers = headersOf("Content-Disposition", "attachment; filename=\"invoice.txt\"")
 
-        val result = client.executeRaw {
+        val result = runner.executeRaw {
             ok(
                 body = "plain-text-content".toResponseBody("text/plain".toMediaType()),
                 code = 200,
@@ -191,9 +191,9 @@ class RestApiClientImplTest {
 
     @Test
     fun `executeRaw parses error body into ApiException on non 2xx response`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.executeRaw {
+        val result = runner.executeRaw {
             error(403, """{"message":"Forbidden","code":"FORBIDDEN"}""")
         }
 
@@ -206,9 +206,9 @@ class RestApiClientImplTest {
 
     @Test
     fun `json error body becomes ApiException with code message and field errors`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.execute<UserDto> {
+        val result = runner.execute<UserDto> {
             error(
                 422,
                 """{"message":"Validation failed","code":"VALIDATION","fieldErrors":[{"field":"name","message":"required"}]}""",
@@ -223,9 +223,9 @@ class RestApiClientImplTest {
 
     @Test
     fun `json error body without optional fields becomes ApiException with defaults`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.execute<UserDto> { error(404, """{"message":"Not found"}""") }
+        val result = runner.execute<UserDto> { error(404, """{"message":"Not found"}""") }
 
         val exception = result.exceptionOrNull() as ApiException
         assertEquals("Not found", exception.message)
@@ -235,9 +235,9 @@ class RestApiClientImplTest {
 
     @Test
     fun `empty error body becomes EmptyErrorBodyException with http code`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.execute<UserDto> { error(503, "") }
+        val result = runner.execute<UserDto> { error(503, "") }
 
         val exception = result.exceptionOrNull()
         assertTrue(exception is EmptyErrorBodyException)
@@ -246,9 +246,9 @@ class RestApiClientImplTest {
 
     @Test
     fun `non json error body becomes NonJsonFormatException keeping the body`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.execute<UserDto> { error(502, "<html>Bad Gateway</html>") }
+        val result = runner.execute<UserDto> { error(502, "<html>Bad Gateway</html>") }
 
         val exception = result.exceptionOrNull()
         assertTrue(exception is NonJsonFormatException)
@@ -260,30 +260,30 @@ class RestApiClientImplTest {
 
     @Test
     fun `IOException from request becomes failure`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
         val io = IOException("no network")
 
-        val result = client.execute<UserDto> { throw io }
+        val result = runner.execute<UserDto> { throw io }
 
         assertSame(io, result.exceptionOrNull())
     }
 
     @Test
     fun `SerializationException from request becomes failure`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
         val serializationError = SerializationException("bad json")
 
-        val result = client.execute<UserDto> { throw serializationError }
+        val result = runner.execute<UserDto> { throw serializationError }
 
         assertSame(serializationError, result.exceptionOrNull())
     }
 
     @Test
     fun `CancellationException is rethrown when the coroutine is cancelled`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
         val deferred = async {
-            client.execute<UserDto> {
+            runner.execute<UserDto> {
                 this@async.cancel()
                 throw CancellationException("cancelled during request")
             }
@@ -293,15 +293,15 @@ class RestApiClientImplTest {
             deferred.await()
             fail("expected CancellationException")
         } catch (expected: CancellationException) {
-            // RestApiClient must not swallow cancellation into a Result.failure
+            // RestCallRunner must not swallow cancellation into a Result.failure
         }
     }
 
     @Test
     fun `CancellationException without actual cancellation is reported as failure`() = runBlocking {
-        val client = createClient()
+        val runner = createRunner()
 
-        val result = client.execute<UserDto> { throw CancellationException("spurious") }
+        val result = runner.execute<UserDto> { throw CancellationException("spurious") }
 
         assertTrue(result.exceptionOrNull() is CancellationException)
     }
@@ -312,14 +312,14 @@ class RestApiClientImplTest {
     fun `execute runs request and error parsing on ioDispatcher`() = runBlocking {
         val ioThread = AtomicReference<Thread>()
         val executor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "rest-api-io-test").also(ioThread::set)
+            Thread(runnable, "rest-call-io-test").also(ioThread::set)
         }
         val ioDispatcher = executor.asCoroutineDispatcher()
         try {
             val callerThread = Thread.currentThread()
             var requestThread: Thread? = null
             var errorBodyReadThread: Thread? = null
-            val client = createClient(ioDispatcher)
+            val runner = createRunner(ioDispatcher)
             val errorBytes = """{"message":"Bad request","code":"BAD_REQUEST"}"""
             val recordingErrorBody = object : ResponseBody() {
                 override fun contentType(): MediaType = jsonType
@@ -330,7 +330,7 @@ class RestApiClientImplTest {
                 }
             }
 
-            val result = client.execute<UserDto> {
+            val result = runner.execute<UserDto> {
                 requestThread = Thread.currentThread()
                 Response.error(400, recordingErrorBody)
             }
@@ -351,15 +351,15 @@ class RestApiClientImplTest {
     fun `executeNoContent runs request on ioDispatcher`() = runBlocking {
         val ioThread = AtomicReference<Thread>()
         val executor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "rest-api-io-test").also(ioThread::set)
+            Thread(runnable, "rest-call-io-test").also(ioThread::set)
         }
         val ioDispatcher = executor.asCoroutineDispatcher()
         try {
             val callerThread = Thread.currentThread()
             var requestThread: Thread? = null
-            val client = createClient(ioDispatcher)
+            val runner = createRunner(ioDispatcher)
 
-            val result = client.executeNoContent {
+            val result = runner.executeNoContent {
                 requestThread = Thread.currentThread()
                 ok(body = null, code = 204)
             }
@@ -377,14 +377,14 @@ class RestApiClientImplTest {
     fun `executeRaw runs request and error parsing on ioDispatcher`() = runBlocking {
         val ioThread = AtomicReference<Thread>()
         val executor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "rest-api-io-test").also(ioThread::set)
+            Thread(runnable, "rest-call-io-test").also(ioThread::set)
         }
         val ioDispatcher = executor.asCoroutineDispatcher()
         try {
             val callerThread = Thread.currentThread()
             var requestThread: Thread? = null
             var errorBodyReadThread: Thread? = null
-            val client = createClient(ioDispatcher)
+            val runner = createRunner(ioDispatcher)
             val errorBytes = """{"message":"Forbidden","code":"FORBIDDEN"}"""
             val recordingErrorBody = object : ResponseBody() {
                 override fun contentType(): MediaType = jsonType
@@ -395,7 +395,7 @@ class RestApiClientImplTest {
                 }
             }
 
-            val result = client.executeRaw {
+            val result = runner.executeRaw {
                 requestThread = Thread.currentThread()
                 Response.error(403, recordingErrorBody)
             }
