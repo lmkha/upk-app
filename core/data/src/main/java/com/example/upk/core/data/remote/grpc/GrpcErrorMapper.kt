@@ -18,7 +18,7 @@ import io.grpc.StatusRuntimeException
  * `grpc-status-details-bin` binary trailer, falling back to `io.grpc.Status.Code.name` and
  * `io.grpc.Status.description` when structured details are absent or malformed.
  */
-object GrpcErrorMapper {
+internal object GrpcErrorMapper {
 
     internal val STATUS_DETAILS_KEY: Metadata.Key<ByteArray> = Metadata.Key.of(
         "grpc-status-details-bin",

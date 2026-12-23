@@ -16,36 +16,22 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 /**
- * Base class for gRPC remote data sources that standardizes Rich Error Model mapping,
- * single-retry access-token refresh on `UNAUTHENTICATED`, coroutine cancellation handling, and
- * offloading execution (including token lookup and synchronous gRPC `ClientInterceptor.start`
- * hooks) onto [ioDispatcher] for main-safety.
+ * Default [GrpcApiClient] implementation that runs every request (including token lookup and
+ * synchronous gRPC `ClientInterceptor.start` hooks) on [ioDispatcher] for main-safety.
  *
- * Pass `tokenRefreshCoordinator = null` for unauthenticated data sources (such as the auth
- * refresh service itself) to prevent refresh recursion and Hilt dependency cycles.
+ * When [tokenRefreshCoordinator] is non-null, `UNAUTHENTICATED` failures trigger a coordinated
+ * token refresh over [AuthTransport.GRPC] and retry the request at most once.
  */
-abstract class GrpcRemoteDataSource(
+internal class GrpcApiClientImpl(
     private val ioDispatcher: CoroutineDispatcher,
     private val tokenRefreshCoordinator: TokenRefreshCoordinator? = null,
     private val errorMapper: GrpcErrorMapper = GrpcErrorMapper,
-) {
+) : GrpcApiClient {
 
-    /**
-     * Executes a unary gRPC [request] and returns its result as a [Result].
-     *
-     * When [retryOnUnauthenticated] is `true` and the server responds with
-     * [Status.Code.UNAUTHENTICATED], this coordinates a token refresh via [tokenRefreshCoordinator]
-     * and retries [request] at most once.
-     */
-    protected suspend fun <T> execute(
-        retryOnUnauthenticated: Boolean = true,
+    override suspend fun <T> execute(
         request: suspend () -> T,
     ): Result<T> = withContext(ioDispatcher) {
-        val failedAccessToken = if (retryOnUnauthenticated) {
-            tokenRefreshCoordinator?.currentAccessToken()
-        } else {
-            null
-        }
+        val failedAccessToken = tokenRefreshCoordinator?.currentAccessToken()
 
         try {
             Result.success(request())
@@ -55,7 +41,6 @@ abstract class GrpcRemoteDataSource(
             val [status, trailers] = grpcError
 
             if (
-                retryOnUnauthenticated &&
                 status.code == Status.Code.UNAUTHENTICATED &&
                 tokenRefreshCoordinator != null
             ) {
@@ -72,22 +57,10 @@ abstract class GrpcRemoteDataSource(
         }
     }
 
-    /**
-     * Executes a server-streaming gRPC [request], mapping gRPC failures to
-     * [com.example.upk.core.common.network.ApiException].
-     *
-     * When [retryOnUnauthenticated] is `true` and [Status.Code.UNAUTHENTICATED] occurs before any
-     * item has been emitted, this coordinates a token refresh and retries the stream at most once.
-     */
-    protected fun <T> executeStream(
-        retryOnUnauthenticated: Boolean = true,
+    override fun <T> executeStream(
         request: () -> Flow<T>,
     ): Flow<T> = flow {
-        val failedAccessToken = if (retryOnUnauthenticated) {
-            tokenRefreshCoordinator?.currentAccessToken()
-        } else {
-            null
-        }
+        val failedAccessToken = tokenRefreshCoordinator?.currentAccessToken()
         var emittedAny = false
 
         try {
@@ -101,7 +74,6 @@ abstract class GrpcRemoteDataSource(
             val [status, trailers] = grpcError
 
             if (
-                retryOnUnauthenticated &&
                 !emittedAny &&
                 status.code == Status.Code.UNAUTHENTICATED &&
                 tokenRefreshCoordinator != null

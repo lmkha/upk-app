@@ -16,7 +16,6 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -36,37 +35,22 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 
-class GrpcRemoteDataSourceTest {
-
-    private class TestGrpcRemoteDataSource(
-        tokenRefreshCoordinator: TokenRefreshCoordinator? = null,
-        ioDispatcher: CoroutineDispatcher = ImmediateDispatcher(),
-    ) : GrpcRemoteDataSource(ioDispatcher, tokenRefreshCoordinator) {
-        suspend fun <T> call(
-            retryOnUnauthenticated: Boolean = true,
-            request: suspend () -> T,
-        ): Result<T> = execute(retryOnUnauthenticated, request)
-
-        fun <T> stream(
-            retryOnUnauthenticated: Boolean = true,
-            request: () -> Flow<T>,
-        ): Flow<T> = executeStream(retryOnUnauthenticated, request)
-    }
+class GrpcApiClientImplTest {
 
     // ---------- Unary success and errors ----------
 
     @Test
     fun `execute returns success value`() = runBlocking {
-        val dataSource = TestGrpcRemoteDataSource()
+        val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
-        val result = dataSource.call { "ok" }
+        val result = client.execute { "ok" }
 
         assertEquals("ok", result.getOrThrow())
     }
 
     @Test
     fun `execute maps StatusException rich error trailer into ApiException`() = runBlocking {
-        val dataSource = TestGrpcRemoteDataSource()
+        val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
         val info = ErrorInfo.newBuilder().setReason("ORDER_NOT_FOUND").build()
         val rpcStatus = RpcStatus.newBuilder()
             .setCode(GrpcStatus.Code.NOT_FOUND.value())
@@ -82,7 +66,7 @@ class GrpcRemoteDataSourceTest {
             put(GrpcErrorMapper.STATUS_DETAILS_KEY, rpcStatus.toByteArray())
         }
 
-        val result = dataSource.call<String> {
+        val result = client.execute<String> {
             throw GrpcStatus.NOT_FOUND.asException(trailers)
         }
 
@@ -93,9 +77,9 @@ class GrpcRemoteDataSourceTest {
 
     @Test
     fun `execute maps StatusRuntimeException fallback into ApiException`() = runBlocking {
-        val dataSource = TestGrpcRemoteDataSource()
+        val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
-        val result = dataSource.call<String> {
+        val result = client.execute<String> {
             throw GrpcStatus.UNAVAILABLE.withDescription("Service down").asRuntimeException()
         }
 
@@ -106,19 +90,19 @@ class GrpcRemoteDataSourceTest {
 
     @Test
     fun `execute preserves non gRPC exception in failure`() = runBlocking {
-        val dataSource = TestGrpcRemoteDataSource()
+        val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
         val io = IOException("socket closed")
 
-        val result = dataSource.call<String> { throw io }
+        val result = client.execute<String> { throw io }
 
         assertSame(io, result.exceptionOrNull())
     }
 
     @Test
     fun `execute rethrows CancellationException when coroutine is cancelled`() = runBlocking {
-        val dataSource = TestGrpcRemoteDataSource()
+        val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
         val deferred = async {
-            dataSource.call<String> {
+            client.execute<String> {
                 this@async.cancel()
                 throw CancellationException("cancelled")
             }
@@ -135,9 +119,9 @@ class GrpcRemoteDataSourceTest {
     @Test
     fun `execute returns failure for spurious CancellationException when coroutine is active`() =
         runBlocking {
-            val dataSource = TestGrpcRemoteDataSource()
+            val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
-            val result = dataSource.call<String> { throw CancellationException("spurious") }
+            val result = client.execute<String> { throw CancellationException("spurious") }
 
             assertTrue(result.exceptionOrNull() is CancellationException)
         }
@@ -148,10 +132,13 @@ class GrpcRemoteDataSourceTest {
     fun `execute refreshes token once and retries on UNAUTHENTICATED`() = runTest {
         val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "fresh")
         val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
-        val dataSource = TestGrpcRemoteDataSource(coordinator)
+        val client = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            tokenRefreshCoordinator = coordinator,
+        )
         var attempts = 0
 
-        val result = dataSource.call {
+        val result = client.execute {
             attempts++
             if (attempts == 1) {
                 throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
@@ -170,10 +157,13 @@ class GrpcRemoteDataSourceTest {
     fun `execute retries at most once when UNAUTHENTICATED repeats`() = runTest {
         val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "still-bad")
         val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
-        val dataSource = TestGrpcRemoteDataSource(coordinator)
+        val client = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            tokenRefreshCoordinator = coordinator,
+        )
         var attempts = 0
 
-        val result = dataSource.call<String> {
+        val result = client.execute<String> {
             attempts++
             val message = if (attempts == 1) "first failure" else "second failure"
             throw GrpcStatus.UNAUTHENTICATED.withDescription(message).asException()
@@ -190,10 +180,13 @@ class GrpcRemoteDataSourceTest {
     fun `execute does not retry and clears tokens when refresh fails`() = runTest {
         val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = null)
         val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
-        val dataSource = TestGrpcRemoteDataSource(coordinator)
+        val client = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            tokenRefreshCoordinator = coordinator,
+        )
         var attempts = 0
 
-        val result = dataSource.call<String> {
+        val result = client.execute<String> {
             attempts++
             throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
         }
@@ -206,29 +199,14 @@ class GrpcRemoteDataSourceTest {
     }
 
     @Test
-    fun `execute does not refresh when retryOnUnauthenticated is false`() = runTest {
-        val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "fresh")
-        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
-        val dataSource = TestGrpcRemoteDataSource(coordinator)
+    fun `execute does not retry when tokenRefreshCoordinator is null`() = runTest {
+        val client = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            tokenRefreshCoordinator = null,
+        )
         var attempts = 0
 
-        val result = dataSource.call<String>(retryOnUnauthenticated = false) {
-            attempts++
-            throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
-        }
-
-        val exception = result.exceptionOrNull() as ApiException
-        assertEquals("UNAUTHENTICATED", exception.code)
-        assertEquals(1, attempts)
-        assertEquals(0, tokenProvider.refreshCallCount)
-    }
-
-    @Test
-    fun `execute does not retry when coordinator is null`() = runTest {
-        val dataSource = TestGrpcRemoteDataSource(tokenRefreshCoordinator = null)
-        var attempts = 0
-
-        val result = dataSource.call<String> {
+        val result = client.execute<String> {
             attempts++
             throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
         }
@@ -242,10 +220,13 @@ class GrpcRemoteDataSourceTest {
     fun `execute does not refresh on non UNAUTHENTICATED gRPC error`() = runTest {
         val tokenProvider = FakeTokenProvider(token = "valid", refreshResult = "fresh")
         val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
-        val dataSource = TestGrpcRemoteDataSource(coordinator)
+        val client = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            tokenRefreshCoordinator = coordinator,
+        )
         var attempts = 0
 
-        val result = dataSource.call<String> {
+        val result = client.execute<String> {
             attempts++
             throw GrpcStatus.PERMISSION_DENIED.withDescription("forbidden").asException()
         }
@@ -268,13 +249,16 @@ class GrpcRemoteDataSourceTest {
                 onRefreshStarted = { Thread.sleep(50) },
             )
             val coordinator = TokenRefreshCoordinator(tokenProvider, dispatcher)
-            val dataSource = TestGrpcRemoteDataSource(coordinator)
+            val client = GrpcApiClientImpl(
+                ioDispatcher = ImmediateDispatcher(),
+                tokenRefreshCoordinator = coordinator,
+            )
 
             val first = async(dispatcher) {
                 bothStarted.countDown()
                 bothStarted.await(5, TimeUnit.SECONDS)
                 var attempts = 0
-                dataSource.call {
+                client.execute {
                     attempts++
                     if (attempts == 1) throw GrpcStatus.UNAUTHENTICATED.asException()
                     "first-ok"
@@ -284,7 +268,7 @@ class GrpcRemoteDataSourceTest {
                 bothStarted.countDown()
                 bothStarted.await(5, TimeUnit.SECONDS)
                 var attempts = 0
-                dataSource.call {
+                client.execute {
                     attempts++
                     if (attempts == 1) throw GrpcStatus.UNAUTHENTICATED.asException()
                     "second-ok"
@@ -303,9 +287,9 @@ class GrpcRemoteDataSourceTest {
 
     @Test
     fun `executeStream emits all items on success`() = runBlocking {
-        val dataSource = TestGrpcRemoteDataSource()
+        val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
-        val items = dataSource.stream {
+        val items = client.executeStream {
             flow {
                 emit(1)
                 emit(2)
@@ -318,10 +302,10 @@ class GrpcRemoteDataSourceTest {
 
     @Test
     fun `executeStream maps StatusException to ApiException`() = runBlocking {
-        val dataSource = TestGrpcRemoteDataSource()
+        val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
 
         try {
-            dataSource.stream<Int> {
+            client.executeStream<Int> {
                 flow { throw GrpcStatus.INTERNAL.withDescription("boom").asException() }
             }.toList()
             fail("expected ApiException")
@@ -332,14 +316,32 @@ class GrpcRemoteDataSourceTest {
     }
 
     @Test
+    fun `executeStream preserves non gRPC exception`() = runBlocking {
+        val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
+        val io = IOException("stream closed")
+
+        try {
+            client.executeStream<Int> {
+                flow { throw io }
+            }.toList()
+            fail("expected IOException")
+        } catch (expected: IOException) {
+            assertEquals("stream closed", expected.message)
+        }
+    }
+
+    @Test
     fun `executeStream refreshes and retries once on UNAUTHENTICATED before first emission`() =
         runTest {
             val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "fresh")
             val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
-            val dataSource = TestGrpcRemoteDataSource(coordinator)
+            val client = GrpcApiClientImpl(
+                ioDispatcher = ImmediateDispatcher(),
+                tokenRefreshCoordinator = coordinator,
+            )
             var attempts = 0
 
-            val items = dataSource.stream {
+            val items = client.executeStream {
                 attempts++
                 flow {
                     if (attempts == 1) {
@@ -357,15 +359,46 @@ class GrpcRemoteDataSourceTest {
         }
 
     @Test
+    fun `executeStream maps gRPC failure when retry after UNAUTHENTICATED fails`() = runTest {
+        val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "still-bad")
+        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+        val client = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            tokenRefreshCoordinator = coordinator,
+        )
+        var attempts = 0
+
+        try {
+            client.executeStream<String> {
+                attempts++
+                flow {
+                    val message = if (attempts == 1) "first failure" else "second failure"
+                    throw GrpcStatus.UNAUTHENTICATED.withDescription(message).asException()
+                }
+            }.toList()
+            fail("expected ApiException")
+        } catch (expected: ApiException) {
+            assertEquals("UNAUTHENTICATED", expected.code)
+            assertEquals("second failure", expected.message)
+        }
+
+        assertEquals(2, attempts)
+        assertEquals(1, tokenProvider.refreshCallCount)
+    }
+
+    @Test
     fun `executeStream does not retry on UNAUTHENTICATED after emitting an item`() = runTest {
         val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "fresh")
         val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
-        val dataSource = TestGrpcRemoteDataSource(coordinator)
+        val client = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            tokenRefreshCoordinator = coordinator,
+        )
         val emitted = mutableListOf<String>()
         var attempts = 0
 
         try {
-            dataSource.stream {
+            client.executeStream {
                 attempts++
                 flow {
                     emit("first")
@@ -384,14 +417,15 @@ class GrpcRemoteDataSourceTest {
     }
 
     @Test
-    fun `executeStream does not retry when retryOnUnauthenticated is false`() = runTest {
-        val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "fresh")
-        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
-        val dataSource = TestGrpcRemoteDataSource(coordinator)
+    fun `executeStream does not retry when tokenRefreshCoordinator is null`() = runTest {
+        val client = GrpcApiClientImpl(
+            ioDispatcher = ImmediateDispatcher(),
+            tokenRefreshCoordinator = null,
+        )
         var attempts = 0
 
         try {
-            dataSource.stream<String>(retryOnUnauthenticated = false) {
+            client.executeStream<String> {
                 attempts++
                 flow { throw GrpcStatus.UNAUTHENTICATED.asException() }
             }.toList()
@@ -401,14 +435,13 @@ class GrpcRemoteDataSourceTest {
         }
 
         assertEquals(1, attempts)
-        assertEquals(0, tokenProvider.refreshCallCount)
     }
 
     @Test
     fun `executeStream rethrows CancellationException when coroutine is cancelled`() = runBlocking {
-        val dataSource = TestGrpcRemoteDataSource()
+        val client = GrpcApiClientImpl(ioDispatcher = ImmediateDispatcher())
         val deferred = async {
-            dataSource.stream<String> {
+            client.executeStream<String> {
                 flow {
                     this@async.cancel()
                     throw CancellationException("cancelled stream")
@@ -423,6 +456,8 @@ class GrpcRemoteDataSourceTest {
             // executeStream must not swallow cancellation
         }
     }
+
+    // ---------- Thread offloading ----------
 
     @Test
     fun `execute runs token lookup and request on ioDispatcher`() = runBlocking {
@@ -446,9 +481,12 @@ class GrpcRemoteDataSourceTest {
                 override fun clearTokens() = Unit
             }
             val coordinator = TokenRefreshCoordinator(tokenProvider, ioDispatcher)
-            val dataSource = TestGrpcRemoteDataSource(coordinator, ioDispatcher)
+            val client = GrpcApiClientImpl(
+                ioDispatcher = ioDispatcher,
+                tokenRefreshCoordinator = coordinator,
+            )
 
-            val result = dataSource.call {
+            val result = client.execute {
                 requestThread = Thread.currentThread()
                 "ok"
             }
@@ -486,10 +524,13 @@ class GrpcRemoteDataSourceTest {
                 override fun clearTokens() = Unit
             }
             val coordinator = TokenRefreshCoordinator(tokenProvider, ioDispatcher)
-            val dataSource = TestGrpcRemoteDataSource(coordinator, ioDispatcher)
+            val client = GrpcApiClientImpl(
+                ioDispatcher = ioDispatcher,
+                tokenRefreshCoordinator = coordinator,
+            )
             val collected = mutableListOf<String>()
 
-            dataSource.stream {
+            client.executeStream {
                 flow {
                     upstreamThread = Thread.currentThread()
                     emit("a")
