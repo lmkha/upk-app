@@ -18,29 +18,28 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
-    @AuthenticatedOkHttpClient
-    @Provides
-    @Singleton
-    fun provideAuthenticatedOkHttpClient(
-        authInterceptor: AuthInterceptor,
-        tokenAuthenticator: TokenAuthenticator,
-        acceptLanguageInterceptor: AcceptLanguageInterceptor
-    ): OkHttpClient {
-        return OkHttpClient.Builder()
-            .addInterceptor(acceptLanguageInterceptor)
-            .addInterceptor(authInterceptor)
-            .authenticator(tokenAuthenticator)
-            .build()
-    }
-
     @UnauthenticatedOkHttpClient
     @Provides
     @Singleton
     fun provideUnauthenticatedOkHttpClient(
-        acceptLanguageInterceptor: AcceptLanguageInterceptor
+        acceptLanguageInterceptor: AcceptLanguageInterceptor,
     ): OkHttpClient {
         return OkHttpClient.Builder()
             .addInterceptor(acceptLanguageInterceptor)
+            .build()
+    }
+
+    @AuthenticatedOkHttpClient
+    @Provides
+    @Singleton
+    fun provideAuthenticatedOkHttpClient(
+        @UnauthenticatedOkHttpClient baseClient: OkHttpClient,
+        authInterceptor: AuthInterceptor,
+        tokenAuthenticator: TokenAuthenticator,
+    ): OkHttpClient {
+        return baseClient.newBuilder()
+            .addInterceptor(authInterceptor)
+            .authenticator(tokenAuthenticator)
             .build()
     }
 

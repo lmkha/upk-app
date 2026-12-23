@@ -2,7 +2,8 @@ package com.example.upk.payment.data.di
 
 import com.example.upk.core.data.remote.grpc.GrpcServiceClient
 import com.example.upk.core.data.remote.grpc.GrpcServiceClientFactory
-import com.example.upk.core.data.remote.rest.UnauthenticatedRetrofit
+import com.example.upk.core.data.remote.rest.RestServiceClient
+import com.example.upk.core.data.remote.rest.RestServiceClientFactory
 import com.example.upk.core.grpcproto.payment.v1.PaymentServiceGrpcKt
 import com.example.upk.payment.data.remote.PaymentRemoteDataSource
 import com.example.upk.payment.data.remote.grpc.GrpcPaymentRemoteDataSourceImpl
@@ -15,7 +16,6 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.grpc.ManagedChannel
-import retrofit2.Retrofit
 import javax.inject.Singleton
 
 @Module
@@ -38,8 +38,10 @@ abstract class PaymentDataModule {
     companion object {
         @Provides
         @Singleton
-        fun providePaymentApi(@UnauthenticatedRetrofit retrofit: Retrofit): PaymentApi {
-            return retrofit.create(PaymentApi::class.java)
+        fun providePaymentRestClient(
+            factory: RestServiceClientFactory,
+        ): RestServiceClient<PaymentApi> {
+            return factory.create(PaymentApi::class.java)
         }
 
         @Provides

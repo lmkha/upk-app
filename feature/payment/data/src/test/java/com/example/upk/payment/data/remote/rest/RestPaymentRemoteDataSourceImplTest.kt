@@ -26,22 +26,20 @@ class RestPaymentRemoteDataSourceImplTest {
                 ApiResponseBody.Success(data = expectedDto, message = "ok"),
             ),
         )
-        val fakeRestApiClient = FakeRestApiClient()
-        val dataSource = RestPaymentRemoteDataSourceImpl(
-            paymentApi = fakeApi,
-            restApiClient = fakeRestApiClient,
-        )
+        val fakeClient = FakeRestServiceClient<PaymentApi>(fakeApi)
+        val dataSource = RestPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.createBinding()
 
         assertEquals(expectedDto, result.getOrThrow())
-        assertEquals(1, fakeRestApiClient.executeCallCount)
+        assertEquals(1, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(0, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, fakeApi.createBindingCallCount)
         assertEquals(CreateBindingRequest(), fakeApi.lastCreateBindingRequest)
     }
 
     @Test
-    fun `createBinding propagates failure from RestApiClient`() = runBlocking {
+    fun `createBinding propagates failure from RestServiceClient`() = runBlocking {
         val expectedError = ApiException(
             code = "INVALID_PAYMENT",
             message = "Invalid payment request",
@@ -57,18 +55,16 @@ class RestPaymentRemoteDataSourceImplTest {
                 ),
             ),
         )
-        val fakeRestApiClient = FakeRestApiClient().apply {
+        val fakeClient = FakeRestServiceClient<PaymentApi>(fakeApi).apply {
             executeError = expectedError
         }
-        val dataSource = RestPaymentRemoteDataSourceImpl(
-            paymentApi = fakeApi,
-            restApiClient = fakeRestApiClient,
-        )
+        val dataSource = RestPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.createBinding()
 
         assertSame(expectedError, result.exceptionOrNull())
-        assertEquals(1, fakeRestApiClient.executeCallCount)
+        assertEquals(1, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(0, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, fakeApi.createBindingCallCount)
         assertEquals(CreateBindingRequest(), fakeApi.lastCreateBindingRequest)
     }
@@ -94,21 +90,19 @@ class RestPaymentRemoteDataSourceImplTest {
                 ApiResponseBody.Success(data = expectedProviders, message = "ok"),
             ),
         )
-        val fakeRestApiClient = FakeRestApiClient()
-        val dataSource = RestPaymentRemoteDataSourceImpl(
-            paymentApi = fakeApi,
-            restApiClient = fakeRestApiClient,
-        )
+        val fakeClient = FakeRestServiceClient<PaymentApi>(fakeApi)
+        val dataSource = RestPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.getAvailablePaymentProviders()
 
         assertEquals(expectedProviders, result.getOrThrow())
-        assertEquals(1, fakeRestApiClient.executeCallCount)
+        assertEquals(0, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(1, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, fakeApi.getAvailablePaymentProvidersCallCount)
     }
 
     @Test
-    fun `getAvailablePaymentProviders propagates failure from RestApiClient`() = runBlocking {
+    fun `getAvailablePaymentProviders propagates failure from RestServiceClient`() = runBlocking {
         val expectedError = ApiException(
             code = "PROVIDERS_UNAVAILABLE",
             message = "Unable to load payment providers",
@@ -118,18 +112,16 @@ class RestPaymentRemoteDataSourceImplTest {
                 ApiResponseBody.Success(data = emptyList()),
             ),
         )
-        val fakeRestApiClient = FakeRestApiClient().apply {
+        val fakeClient = FakeRestServiceClient<PaymentApi>(fakeApi).apply {
             executeError = expectedError
         }
-        val dataSource = RestPaymentRemoteDataSourceImpl(
-            paymentApi = fakeApi,
-            restApiClient = fakeRestApiClient,
-        )
+        val dataSource = RestPaymentRemoteDataSourceImpl(fakeClient)
 
         val result = dataSource.getAvailablePaymentProviders()
 
         assertSame(expectedError, result.exceptionOrNull())
-        assertEquals(1, fakeRestApiClient.executeCallCount)
+        assertEquals(0, fakeClient.authenticatedExecuteCallCount)
+        assertEquals(1, fakeClient.unauthenticatedExecuteCallCount)
         assertEquals(1, fakeApi.getAvailablePaymentProvidersCallCount)
     }
 
