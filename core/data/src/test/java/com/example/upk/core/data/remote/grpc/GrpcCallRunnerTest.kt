@@ -2,9 +2,12 @@ package com.example.upk.core.data.remote.grpc
 
 import com.example.upk.core.common.network.ApiException
 import com.example.upk.core.data.remote.AuthTransport
-import com.example.upk.core.data.remote.FakeTokenProvider
-import com.example.upk.core.data.remote.TokenProvider
+import com.example.upk.core.data.remote.FakeTokenRefresher
+import com.example.upk.core.data.remote.FakeTokenStore
+import com.example.upk.core.data.remote.RefreshedTokens
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
+import com.example.upk.core.data.remote.TokenRefresher
+import com.example.upk.core.data.remote.TokenStore
 import com.google.protobuf.Any as ProtoAny
 import com.google.rpc.ErrorInfo
 import com.google.rpc.Status as RpcStatus
@@ -130,8 +133,13 @@ class GrpcCallRunnerTest {
 
     @Test
     fun `execute refreshes token once and retries on UNAUTHENTICATED`() = runTest {
-        val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "fresh")
-        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+        val tokenStore = FakeTokenStore(token = "expired")
+        val tokenRefresher = FakeTokenRefresher(
+            refreshResult = Result.success(
+                RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
+            ),
+        )
+        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
         val runner = GrpcCallRunner(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
@@ -148,15 +156,20 @@ class GrpcCallRunnerTest {
 
         assertEquals("retried-ok", result.getOrThrow())
         assertEquals(2, attempts)
-        assertEquals(1, tokenProvider.refreshCallCount)
-        assertEquals(AuthTransport.GRPC, tokenProvider.lastRefreshTransport)
-        assertEquals(0, tokenProvider.clearCallCount)
+        assertEquals(1, tokenRefresher.refreshCallCount)
+        assertEquals(AuthTransport.GRPC, tokenRefresher.lastRefreshTransport)
+        assertEquals(0, tokenStore.clearCallCount)
     }
 
     @Test
     fun `execute retries at most once when UNAUTHENTICATED repeats`() = runTest {
-        val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "still-bad")
-        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+        val tokenStore = FakeTokenStore(token = "expired")
+        val tokenRefresher = FakeTokenRefresher(
+            refreshResult = Result.success(
+                RefreshedTokens(accessToken = "still-bad", refreshToken = "still-bad-refresh"),
+            ),
+        )
+        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
         val runner = GrpcCallRunner(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
@@ -173,13 +186,16 @@ class GrpcCallRunnerTest {
         assertEquals("UNAUTHENTICATED", exception.code)
         assertEquals("second failure", exception.message)
         assertEquals(2, attempts)
-        assertEquals(1, tokenProvider.refreshCallCount)
+        assertEquals(1, tokenRefresher.refreshCallCount)
     }
 
     @Test
     fun `execute does not retry and clears tokens when refresh fails`() = runTest {
-        val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = null)
-        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+        val tokenStore = FakeTokenStore(token = "expired")
+        val tokenRefresher = FakeTokenRefresher(
+            refreshResult = Result.failure(IllegalStateException("expired")),
+        )
+        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
         val runner = GrpcCallRunner(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
@@ -194,8 +210,8 @@ class GrpcCallRunnerTest {
         val exception = result.exceptionOrNull() as ApiException
         assertEquals("UNAUTHENTICATED", exception.code)
         assertEquals(1, attempts)
-        assertEquals(1, tokenProvider.refreshCallCount)
-        assertEquals(1, tokenProvider.clearCallCount)
+        assertEquals(1, tokenRefresher.refreshCallCount)
+        assertEquals(1, tokenStore.clearCallCount)
     }
 
     @Test
@@ -218,8 +234,13 @@ class GrpcCallRunnerTest {
 
     @Test
     fun `execute does not refresh on non UNAUTHENTICATED gRPC error`() = runTest {
-        val tokenProvider = FakeTokenProvider(token = "valid", refreshResult = "fresh")
-        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+        val tokenStore = FakeTokenStore(token = "valid")
+        val tokenRefresher = FakeTokenRefresher(
+            refreshResult = Result.success(
+                RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
+            ),
+        )
+        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
         val runner = GrpcCallRunner(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
@@ -234,7 +255,7 @@ class GrpcCallRunnerTest {
         val exception = result.exceptionOrNull() as ApiException
         assertEquals("PERMISSION_DENIED", exception.code)
         assertEquals(1, attempts)
-        assertEquals(0, tokenProvider.refreshCallCount)
+        assertEquals(0, tokenRefresher.refreshCallCount)
     }
 
     @Test
@@ -243,12 +264,17 @@ class GrpcCallRunnerTest {
         val dispatcher = executor.asCoroutineDispatcher()
         try {
             val bothStarted = CountDownLatch(2)
-            val tokenProvider = SynchronizedTokenProvider(
-                initialToken = "old",
-                refreshResult = "new",
+            val tokenStore = SynchronizedTokenStore(
+                initialAccessToken = "old",
+                initialRefreshToken = "old-refresh",
+            )
+            val tokenRefresher = SynchronizedTokenRefresher(
+                refreshResult = Result.success(
+                    RefreshedTokens(accessToken = "new", refreshToken = "new-refresh"),
+                ),
                 onRefreshStarted = { Thread.sleep(50) },
             )
-            val coordinator = TokenRefreshCoordinator(tokenProvider, dispatcher)
+            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, dispatcher)
             val runner = GrpcCallRunner(
                 ioDispatcher = ImmediateDispatcher(),
                 tokenRefreshCoordinator = coordinator,
@@ -277,7 +303,7 @@ class GrpcCallRunnerTest {
 
             assertEquals("first-ok", first.await().getOrThrow())
             assertEquals("second-ok", second.await().getOrThrow())
-            assertEquals(1, tokenProvider.refreshCallCount)
+            assertEquals(1, tokenRefresher.refreshCallCount)
         } finally {
             executor.shutdownNow()
         }
@@ -333,8 +359,13 @@ class GrpcCallRunnerTest {
     @Test
     fun `executeStream refreshes and retries once on UNAUTHENTICATED before first emission`() =
         runTest {
-            val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "fresh")
-            val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+            val tokenStore = FakeTokenStore(token = "expired")
+            val tokenRefresher = FakeTokenRefresher(
+                refreshResult = Result.success(
+                    RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
+                ),
+            )
+            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
             val runner = GrpcCallRunner(
                 ioDispatcher = ImmediateDispatcher(),
                 tokenRefreshCoordinator = coordinator,
@@ -354,14 +385,19 @@ class GrpcCallRunnerTest {
 
             assertEquals(listOf("a", "b"), items)
             assertEquals(2, attempts)
-            assertEquals(1, tokenProvider.refreshCallCount)
-            assertEquals(AuthTransport.GRPC, tokenProvider.lastRefreshTransport)
+            assertEquals(1, tokenRefresher.refreshCallCount)
+            assertEquals(AuthTransport.GRPC, tokenRefresher.lastRefreshTransport)
         }
 
     @Test
     fun `executeStream maps gRPC failure when retry after UNAUTHENTICATED fails`() = runTest {
-        val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "still-bad")
-        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+        val tokenStore = FakeTokenStore(token = "expired")
+        val tokenRefresher = FakeTokenRefresher(
+            refreshResult = Result.success(
+                RefreshedTokens(accessToken = "still-bad", refreshToken = "still-bad-refresh"),
+            ),
+        )
+        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
         val runner = GrpcCallRunner(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
@@ -383,13 +419,18 @@ class GrpcCallRunnerTest {
         }
 
         assertEquals(2, attempts)
-        assertEquals(1, tokenProvider.refreshCallCount)
+        assertEquals(1, tokenRefresher.refreshCallCount)
     }
 
     @Test
     fun `executeStream does not retry on UNAUTHENTICATED after emitting an item`() = runTest {
-        val tokenProvider = FakeTokenProvider(token = "expired", refreshResult = "fresh")
-        val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+        val tokenStore = FakeTokenStore(token = "expired")
+        val tokenRefresher = FakeTokenRefresher(
+            refreshResult = Result.success(
+                RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
+            ),
+        )
+        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
         val runner = GrpcCallRunner(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
@@ -413,7 +454,7 @@ class GrpcCallRunnerTest {
 
         assertEquals(listOf("first"), emitted)
         assertEquals(1, attempts)
-        assertEquals(0, tokenProvider.refreshCallCount)
+        assertEquals(0, tokenRefresher.refreshCallCount)
     }
 
     @Test
@@ -470,17 +511,19 @@ class GrpcCallRunnerTest {
             val callerThread = Thread.currentThread()
             var tokenLookupThread: Thread? = null
             var requestThread: Thread? = null
-            val tokenProvider = object : TokenProvider {
+            val tokenStore = object : TokenStore {
                 override fun getAccessToken(): String? {
                     tokenLookupThread = Thread.currentThread()
                     return "token"
                 }
 
-                override fun refreshToken(transport: AuthTransport): String? = null
+                override fun getRefreshToken(): String? = null
+
+                override fun saveTokens(accessToken: String, refreshToken: String) = Unit
 
                 override fun clearTokens() = Unit
             }
-            val coordinator = TokenRefreshCoordinator(tokenProvider, ioDispatcher)
+            val coordinator = TokenRefreshCoordinator(tokenStore, FakeTokenRefresher(), ioDispatcher)
             val runner = GrpcCallRunner(
                 ioDispatcher = ioDispatcher,
                 tokenRefreshCoordinator = coordinator,
@@ -513,17 +556,19 @@ class GrpcCallRunnerTest {
             var tokenLookupThread: Thread? = null
             var upstreamThread: Thread? = null
             var collectorThread: Thread? = null
-            val tokenProvider = object : TokenProvider {
+            val tokenStore = object : TokenStore {
                 override fun getAccessToken(): String? {
                     tokenLookupThread = Thread.currentThread()
                     return "token"
                 }
 
-                override fun refreshToken(transport: AuthTransport): String? = null
+                override fun getRefreshToken(): String? = null
+
+                override fun saveTokens(accessToken: String, refreshToken: String) = Unit
 
                 override fun clearTokens() = Unit
             }
-            val coordinator = TokenRefreshCoordinator(tokenProvider, ioDispatcher)
+            val coordinator = TokenRefreshCoordinator(tokenStore, FakeTokenRefresher(), ioDispatcher)
             val runner = GrpcCallRunner(
                 ioDispatcher = ioDispatcher,
                 tokenRefreshCoordinator = coordinator,
@@ -557,30 +602,47 @@ class GrpcCallRunnerTest {
         }
     }
 
-    private class SynchronizedTokenProvider(
-        initialToken: String?,
-        private val refreshResult: String?,
-        private val onRefreshStarted: () -> Unit,
-    ) : TokenProvider {
+    private class SynchronizedTokenStore(
+        initialAccessToken: String?,
+        initialRefreshToken: String?,
+    ) : TokenStore {
         @Volatile
-        private var currentToken: String? = initialToken
+        private var currentAccessToken: String? = initialAccessToken
 
+        @Volatile
+        private var currentRefreshToken: String? = initialRefreshToken
+
+        override fun getAccessToken(): String? = currentAccessToken
+
+        override fun getRefreshToken(): String? = currentRefreshToken
+
+        override fun saveTokens(accessToken: String, refreshToken: String) {
+            currentAccessToken = accessToken
+            currentRefreshToken = refreshToken
+        }
+
+        override fun clearTokens() {
+            currentAccessToken = null
+            currentRefreshToken = null
+        }
+    }
+
+    private class SynchronizedTokenRefresher(
+        private val refreshResult: Result<RefreshedTokens>,
+        private val onRefreshStarted: () -> Unit,
+    ) : TokenRefresher {
         private val refreshCalls = AtomicInteger(0)
 
         val refreshCallCount: Int
             get() = refreshCalls.get()
 
-        override fun getAccessToken(): String? = currentToken
-
-        override fun refreshToken(transport: AuthTransport): String? {
+        override suspend fun refresh(
+            refreshToken: String,
+            transport: AuthTransport,
+        ): Result<RefreshedTokens> {
             refreshCalls.incrementAndGet()
             onRefreshStarted()
-            currentToken = refreshResult
             return refreshResult
-        }
-
-        override fun clearTokens() {
-            currentToken = null
         }
     }
 }

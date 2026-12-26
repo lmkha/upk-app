@@ -1,7 +1,9 @@
 package com.example.upk.core.data.remote.rest.interceptor
 
 import com.example.upk.core.data.remote.AuthTransport
-import com.example.upk.core.data.remote.FakeTokenProvider
+import com.example.upk.core.data.remote.FakeTokenRefresher
+import com.example.upk.core.data.remote.FakeTokenStore
+import com.example.upk.core.data.remote.RefreshedTokens
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
 import com.example.upk.core.data.remote.rest.OkHttpTestSupport.fakeResponse
 import com.example.upk.core.data.remote.rest.OkHttpTestSupport.request
@@ -19,8 +21,13 @@ import org.junit.Test
  */
 class TokenAuthenticatorTest {
 
-    private fun authenticator(tokenProvider: FakeTokenProvider): TokenAuthenticator =
-        TokenAuthenticator(TokenRefreshCoordinator(tokenProvider, Dispatchers.Unconfined))
+    private fun authenticator(
+        tokenStore: FakeTokenStore,
+        tokenRefresher: FakeTokenRefresher,
+    ): TokenAuthenticator =
+        TokenAuthenticator(
+            TokenRefreshCoordinator(tokenStore, tokenRefresher, Dispatchers.Unconfined),
+        )
 
     private fun unauthorized(token: String?, priorResponse: Response? = null): Response {
         val request = request {
@@ -29,76 +36,92 @@ class TokenAuthenticatorTest {
         return fakeResponse(request, code = 401, priorResponse = priorResponse)
     }
 
+    private fun successRefresh(accessToken: String = "new"): FakeTokenRefresher =
+        FakeTokenRefresher(
+            refreshResult = Result.success(
+                RefreshedTokens(accessToken = accessToken, refreshToken = "$accessToken-refresh"),
+            ),
+        )
+
     // ---------- Refresh path ----------
 
     @Test
     fun `refreshes token and retries with the new token when request used the current token`() {
-        val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "new")
-        val authenticator = authenticator(tokenProvider)
+        val tokenStore = FakeTokenStore(token = "old")
+        val tokenRefresher = successRefresh("new")
+        val authenticator = authenticator(tokenStore, tokenRefresher)
 
         val retry = authenticator.authenticate(null, unauthorized(token = "old"))
 
         assertNotNull(retry)
         assertEquals("Bearer new", retry!!.header("Authorization"))
-        assertEquals(1, tokenProvider.refreshCallCount)
-        assertEquals(AuthTransport.REST, tokenProvider.lastRefreshTransport)
-        assertEquals(0, tokenProvider.clearCallCount)
+        assertEquals(1, tokenRefresher.refreshCallCount)
+        assertEquals(AuthTransport.REST, tokenRefresher.lastRefreshTransport)
+        assertEquals(1, tokenStore.saveTokensCallCount)
+        assertEquals(0, tokenStore.clearCallCount)
     }
 
     @Test
     fun `reuses a token already refreshed by another call without refreshing again`() {
-        // Another request already refreshed: provider holds "new" while this request still sent "old".
-        val tokenProvider = FakeTokenProvider(token = "new", refreshResult = "newer")
-        val authenticator = authenticator(tokenProvider)
+        // Another request already refreshed: store holds "new" while this request still sent "old".
+        val tokenStore = FakeTokenStore(token = "new")
+        val tokenRefresher = successRefresh("newer")
+        val authenticator = authenticator(tokenStore, tokenRefresher)
 
         val retry = authenticator.authenticate(null, unauthorized(token = "old"))
 
         assertEquals("Bearer new", retry!!.header("Authorization"))
-        assertEquals(0, tokenProvider.refreshCallCount)
+        assertEquals(0, tokenRefresher.refreshCallCount)
     }
 
     @Test
     fun `refreshes when the request carried no Authorization header and no token is stored`() {
-        val tokenProvider = FakeTokenProvider(token = null, refreshResult = "new")
-        val authenticator = authenticator(tokenProvider)
+        val tokenStore = FakeTokenStore(token = null)
+        val tokenRefresher = successRefresh("new")
+        val authenticator = authenticator(tokenStore, tokenRefresher)
 
         val retry = authenticator.authenticate(null, unauthorized(token = null))
 
         assertEquals("Bearer new", retry!!.header("Authorization"))
-        assertEquals(1, tokenProvider.refreshCallCount)
+        assertEquals(1, tokenRefresher.refreshCallCount)
     }
 
     @Test
     fun `uses stored token without refreshing when request had no Authorization header`() {
         // Documents current behavior: a stored token differs from the (absent) request token.
-        val tokenProvider = FakeTokenProvider(token = "stored", refreshResult = "new")
-        val authenticator = authenticator(tokenProvider)
+        val tokenStore = FakeTokenStore(token = "stored")
+        val tokenRefresher = successRefresh("new")
+        val authenticator = authenticator(tokenStore, tokenRefresher)
 
         val retry = authenticator.authenticate(null, unauthorized(token = null))
 
         assertEquals("Bearer stored", retry!!.header("Authorization"))
-        assertEquals(0, tokenProvider.refreshCallCount)
+        assertEquals(0, tokenRefresher.refreshCallCount)
     }
 
     // ---------- Give-up paths ----------
 
     @Test
     fun `clears tokens and gives up when refresh fails`() {
-        val tokenProvider = FakeTokenProvider(token = "old", refreshResult = null)
-        val authenticator = authenticator(tokenProvider)
+        val tokenStore = FakeTokenStore(token = "old")
+        val tokenRefresher = FakeTokenRefresher(
+            refreshResult = Result.failure(IllegalStateException("expired")),
+        )
+        val authenticator = authenticator(tokenStore, tokenRefresher)
 
         val retry = authenticator.authenticate(null, unauthorized(token = "old"))
 
         assertNull(retry)
-        assertEquals(1, tokenProvider.refreshCallCount)
-        assertEquals(1, tokenProvider.clearCallCount)
-        assertNull(tokenProvider.token)
+        assertEquals(1, tokenRefresher.refreshCallCount)
+        assertEquals(1, tokenStore.clearCallCount)
+        assertNull(tokenStore.token)
     }
 
     @Test
     fun `retries when there is one prior 401`() {
-        val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "new")
-        val authenticator = authenticator(tokenProvider)
+        val tokenStore = FakeTokenStore(token = "old")
+        val tokenRefresher = successRefresh("new")
+        val authenticator = authenticator(tokenStore, tokenRefresher)
         val first = unauthorized(token = "old")
         val second = unauthorized(token = "old", priorResponse = first)
 
@@ -109,8 +132,9 @@ class TokenAuthenticatorTest {
 
     @Test
     fun `gives up after two prior 401 responses to avoid an infinite loop`() {
-        val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "new")
-        val authenticator = authenticator(tokenProvider)
+        val tokenStore = FakeTokenStore(token = "old")
+        val tokenRefresher = successRefresh("new")
+        val authenticator = authenticator(tokenStore, tokenRefresher)
         val first = unauthorized(token = "old")
         val second = unauthorized(token = "old", priorResponse = first)
         val third = unauthorized(token = "old", priorResponse = second)
@@ -118,14 +142,15 @@ class TokenAuthenticatorTest {
         val retry = authenticator.authenticate(null, third)
 
         assertNull(retry)
-        assertEquals(0, tokenProvider.refreshCallCount)
-        assertEquals(0, tokenProvider.clearCallCount)
+        assertEquals(0, tokenRefresher.refreshCallCount)
+        assertEquals(0, tokenStore.clearCallCount)
     }
 
     @Test
     fun `retry request keeps url and other headers`() {
-        val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "new")
-        val authenticator = authenticator(tokenProvider)
+        val tokenStore = FakeTokenStore(token = "old")
+        val tokenRefresher = successRefresh("new")
+        val authenticator = authenticator(tokenStore, tokenRefresher)
         val original = request {
             header("Authorization", "Bearer old")
             header("X-Trace", "t1")

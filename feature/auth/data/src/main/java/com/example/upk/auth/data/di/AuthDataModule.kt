@@ -13,8 +13,10 @@ import com.example.upk.auth.data.remote.RestAuthRemote
 import com.example.upk.auth.data.remote.grpc.GrpcAuthRemoteDataSourceImpl
 import com.example.upk.auth.data.remote.rest.AuthApi
 import com.example.upk.auth.data.remote.rest.RestAuthRemoteDataSourceImpl
-import com.example.upk.auth.data.token.TokenProviderImpl
-import com.example.upk.core.data.remote.TokenProvider
+import com.example.upk.auth.data.token.TokenRefresherImpl
+import com.example.upk.auth.data.token.TokenStoreImpl
+import com.example.upk.core.data.remote.TokenRefresher
+import com.example.upk.core.data.remote.TokenStore
 import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClient
 import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClientFactory
 import com.example.upk.core.data.remote.rest.RestClient
@@ -42,9 +44,15 @@ abstract class AuthModule {
 
     @Binds
     @Singleton
-    abstract fun bindTokenProvider(
-        impl: TokenProviderImpl,
-    ): TokenProvider
+    abstract fun bindTokenStore(
+        impl: TokenStoreImpl,
+    ): TokenStore
+
+    @Binds
+    @Singleton
+    abstract fun bindTokenRefresher(
+        impl: TokenRefresherImpl,
+    ): TokenRefresher
 
     @Binds
     @Singleton

@@ -2,7 +2,9 @@ package com.example.upk.core.data.remote.grpc
 
 import com.example.upk.core.common.network.ApiException
 import com.example.upk.core.data.remote.AuthTransport
-import com.example.upk.core.data.remote.FakeTokenProvider
+import com.example.upk.core.data.remote.FakeTokenRefresher
+import com.example.upk.core.data.remote.FakeTokenStore
+import com.example.upk.core.data.remote.RefreshedTokens
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
 import com.example.upk.core.data.remote.grpc.interceptor.GrpcAuthInterceptor
 import io.grpc.CallOptions
@@ -25,11 +27,16 @@ class GrpcServiceClientTest {
     @Test
     fun `executeAuthenticated attaches bearer token, refreshes once on UNAUTHENTICATED, and uses refreshed token on retry`() =
         runBlocking {
-            val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "fresh")
-            val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+            val tokenStore = FakeTokenStore(token = "old")
+            val tokenRefresher = FakeTokenRefresher(
+                refreshResult = Result.success(
+                    RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
+                ),
+            )
+            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
             val factory = GrpcServiceClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
-                authInterceptor = GrpcAuthInterceptor(tokenProvider),
+                authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
             )
             val seenAuthHeaders = mutableListOf<String?>()
@@ -51,8 +58,8 @@ class GrpcServiceClientTest {
 
                 assertEquals("ok", result.getOrThrow())
                 assertEquals(listOf("Bearer old", "Bearer fresh"), seenAuthHeaders)
-                assertEquals(1, tokenProvider.refreshCallCount)
-                assertEquals(AuthTransport.GRPC, tokenProvider.lastRefreshTransport)
+                assertEquals(1, tokenRefresher.refreshCallCount)
+                assertEquals(AuthTransport.GRPC, tokenRefresher.lastRefreshTransport)
                 assertNull(echo.callEchoOn(rawStub.channel).get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
             }
         }
@@ -60,11 +67,16 @@ class GrpcServiceClientTest {
     @Test
     fun `executeUnauthenticated omits bearer token and does not refresh on UNAUTHENTICATED`() =
         runBlocking {
-            val tokenProvider = FakeTokenProvider(token = "valid", refreshResult = "fresh")
-            val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+            val tokenStore = FakeTokenStore(token = "valid")
+            val tokenRefresher = FakeTokenRefresher(
+                refreshResult = Result.success(
+                    RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
+                ),
+            )
+            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
             val factory = GrpcServiceClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
-                authInterceptor = GrpcAuthInterceptor(tokenProvider),
+                authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
             )
 
@@ -83,18 +95,23 @@ class GrpcServiceClientTest {
                 assertEquals("UNAUTHENTICATED", error.code)
                 assertNull(sentAuthHeader)
                 assertEquals(1, attempts)
-                assertEquals(0, tokenProvider.refreshCallCount)
+                assertEquals(0, tokenRefresher.refreshCallCount)
             }
         }
 
     @Test
     fun `executeStreamAuthenticated attaches bearer token and retries once on UNAUTHENTICATED before first emission`() =
         runBlocking {
-            val tokenProvider = FakeTokenProvider(token = "old", refreshResult = "fresh")
-            val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+            val tokenStore = FakeTokenStore(token = "old")
+            val tokenRefresher = FakeTokenRefresher(
+                refreshResult = Result.success(
+                    RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
+                ),
+            )
+            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
             val factory = GrpcServiceClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
-                authInterceptor = GrpcAuthInterceptor(tokenProvider),
+                authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
             )
             val seenAuthHeaders = mutableListOf<String?>()
@@ -118,19 +135,24 @@ class GrpcServiceClientTest {
 
                 assertEquals(listOf("item"), items)
                 assertEquals(listOf("Bearer old", "Bearer fresh"), seenAuthHeaders)
-                assertEquals(1, tokenProvider.refreshCallCount)
-                assertEquals(AuthTransport.GRPC, tokenProvider.lastRefreshTransport)
+                assertEquals(1, tokenRefresher.refreshCallCount)
+                assertEquals(AuthTransport.GRPC, tokenRefresher.lastRefreshTransport)
             }
         }
 
     @Test
     fun `executeStreamUnauthenticated omits bearer token and does not refresh on UNAUTHENTICATED`() =
         runBlocking {
-            val tokenProvider = FakeTokenProvider(token = "valid", refreshResult = "fresh")
-            val coordinator = TokenRefreshCoordinator(tokenProvider, ImmediateDispatcher())
+            val tokenStore = FakeTokenStore(token = "valid")
+            val tokenRefresher = FakeTokenRefresher(
+                refreshResult = Result.success(
+                    RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
+                ),
+            )
+            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
             val factory = GrpcServiceClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
-                authInterceptor = GrpcAuthInterceptor(tokenProvider),
+                authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
             )
 
@@ -156,7 +178,7 @@ class GrpcServiceClientTest {
 
                 assertNull(sentAuthHeader)
                 assertEquals(1, attempts)
-                assertEquals(0, tokenProvider.refreshCallCount)
+                assertEquals(0, tokenRefresher.refreshCallCount)
             }
         }
 

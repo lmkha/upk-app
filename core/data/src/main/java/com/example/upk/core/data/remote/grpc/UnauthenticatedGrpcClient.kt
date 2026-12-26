@@ -38,9 +38,9 @@ interface UnauthenticatedGrpcClient<S : AbstractStub<S>> {
 }
 
 /**
- * Creates [UnauthenticatedGrpcClient] instances without depending on `TokenProvider`,
- * `GrpcAuthInterceptor`, or `TokenRefreshCoordinator`, preventing circular Hilt dependencies for
- * auth services.
+ * Creates [UnauthenticatedGrpcClient] instances without depending on `TokenStore`,
+ * `TokenRefresher`, `GrpcAuthInterceptor`, or `TokenRefreshCoordinator`, preventing circular Hilt
+ * dependencies for auth services.
  */
 @Singleton
 class UnauthenticatedGrpcClientFactory @Inject constructor(
