@@ -21,10 +21,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.coroutines.CoroutineContext
 
-class GrpcServiceClientTest {
+class GrpcClientTest {
 
     @Test
-    fun `executeAuthenticated attaches bearer token, refreshes once on UNAUTHENTICATED, and uses refreshed token on retry`() =
+    fun `AuthenticatedGrpcClient execute attaches bearer token, refreshes once on UNAUTHENTICATED, and uses refreshed token on retry`() =
         runBlocking {
             val tokenStore = FakeTokenStore(token = "old")
             val tokenRefresher = FakeTokenRefresher(
@@ -33,7 +33,7 @@ class GrpcServiceClientTest {
                 ),
             )
             val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-            val factory = GrpcServiceClientFactory(
+            val factory = AuthenticatedGrpcClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
                 authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
@@ -46,7 +46,7 @@ class GrpcServiceClientTest {
                 val client = factory.create(rawStub)
                 var attempts = 0
 
-                val result = client.executeAuthenticated { stub ->
+                val result = client.execute { stub ->
                     attempts++
                     val headers = echo.callEchoOn(stub.channel)
                     seenAuthHeaders += headers.get(GrpcAuthInterceptor.AUTHORIZATION_KEY)
@@ -64,43 +64,7 @@ class GrpcServiceClientTest {
         }
 
     @Test
-    fun `executeUnauthenticated omits bearer token and does not refresh on UNAUTHENTICATED`() =
-        runBlocking {
-            val tokenStore = FakeTokenStore(token = "valid")
-            val tokenRefresher = FakeTokenRefresher(
-                refreshResult = Result.success(
-                    RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
-                ),
-            )
-            val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-            val factory = GrpcServiceClientFactory(
-                ioDispatcher = ImmediateDispatcher(),
-                authInterceptor = GrpcAuthInterceptor(tokenStore),
-                tokenRefreshCoordinator = coordinator,
-                tokenRefresher = tokenRefresher,
-            )
-
-            GrpcTestSupport.startEchoServer().use { echo ->
-                val client = factory.create(TestStub(channel = echo.managedChannel))
-                var sentAuthHeader: String? = "unset"
-                var attempts = 0
-
-                val result = client.executeUnauthenticated<String> { stub ->
-                    attempts++
-                    sentAuthHeader = echo.callEchoOn(stub.channel).get(GrpcAuthInterceptor.AUTHORIZATION_KEY)
-                    throw GrpcStatus.UNAUTHENTICATED.withDescription("denied").asException()
-                }
-
-                val error = result.exceptionOrNull() as ApiException
-                assertEquals("UNAUTHENTICATED", error.code)
-                assertNull(sentAuthHeader)
-                assertEquals(1, attempts)
-                assertEquals(0, tokenRefresher.refreshCallCount)
-            }
-        }
-
-    @Test
-    fun `executeStreamAuthenticated attaches bearer token and retries once on UNAUTHENTICATED before first emission`() =
+    fun `AuthenticatedGrpcClient executeStream attaches bearer token and retries once on UNAUTHENTICATED before first emission`() =
         runBlocking {
             val tokenStore = FakeTokenStore(token = "old")
             val tokenRefresher = FakeTokenRefresher(
@@ -109,7 +73,7 @@ class GrpcServiceClientTest {
                 ),
             )
             val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-            val factory = GrpcServiceClientFactory(
+            val factory = AuthenticatedGrpcClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
                 authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
@@ -121,7 +85,7 @@ class GrpcServiceClientTest {
                 val client = factory.create(TestStub(channel = echo.managedChannel))
                 var attempts = 0
 
-                val items = client.executeStreamAuthenticated { stub ->
+                val items = client.executeStream { stub ->
                     attempts++
                     flow {
                         seenAuthHeaders += echo.callEchoOn(stub.channel).get(
@@ -141,20 +105,36 @@ class GrpcServiceClientTest {
         }
 
     @Test
-    fun `executeStreamUnauthenticated omits bearer token and does not refresh on UNAUTHENTICATED`() =
+    fun `UnauthenticatedGrpcClient execute omits bearer token and does not refresh on UNAUTHENTICATED`() =
         runBlocking {
-            val tokenStore = FakeTokenStore(token = "valid")
-            val tokenRefresher = FakeTokenRefresher(
-                refreshResult = Result.success(
-                    RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
-                ),
-            )
-            val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-            val factory = GrpcServiceClientFactory(
+            val factory = UnauthenticatedGrpcClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
-                authInterceptor = GrpcAuthInterceptor(tokenStore),
-                tokenRefreshCoordinator = coordinator,
-                tokenRefresher = tokenRefresher,
+            )
+
+            GrpcTestSupport.startEchoServer().use { echo ->
+                val client = factory.create(TestStub(channel = echo.managedChannel))
+                var sentAuthHeader: String? = "unset"
+                var attempts = 0
+
+                val result = client.execute<String> { stub ->
+                    attempts++
+                    sentAuthHeader = echo.callEchoOn(stub.channel).get(
+                        GrpcAuthInterceptor.AUTHORIZATION_KEY,
+                    )
+                    throw GrpcStatus.UNAUTHENTICATED.withDescription("denied").asException()
+                }
+
+                assertEquals("UNAUTHENTICATED", (result.exceptionOrNull() as ApiException).code)
+                assertNull(sentAuthHeader)
+                assertEquals(1, attempts)
+            }
+        }
+
+    @Test
+    fun `UnauthenticatedGrpcClient executeStream omits bearer token and does not refresh on UNAUTHENTICATED`() =
+        runBlocking {
+            val factory = UnauthenticatedGrpcClientFactory(
+                ioDispatcher = ImmediateDispatcher(),
             )
 
             GrpcTestSupport.startEchoServer().use { echo ->
@@ -163,7 +143,7 @@ class GrpcServiceClientTest {
                 var attempts = 0
 
                 try {
-                    client.executeStreamUnauthenticated<String> { stub ->
+                    client.executeStream<String> { stub ->
                         attempts++
                         flow {
                             sentAuthHeader = echo.callEchoOn(stub.channel).get(
@@ -179,54 +159,6 @@ class GrpcServiceClientTest {
 
                 assertNull(sentAuthHeader)
                 assertEquals(1, attempts)
-                assertEquals(0, tokenRefresher.refreshCallCount)
-            }
-        }
-
-    @Test
-    fun `UnauthenticatedGrpcClient omits bearer token and does not refresh for unary and streaming calls`() =
-        runBlocking {
-            val factory = UnauthenticatedGrpcClientFactory(
-                ioDispatcher = ImmediateDispatcher(),
-            )
-
-            GrpcTestSupport.startEchoServer().use { echo ->
-                val client = factory.create(TestStub(channel = echo.managedChannel))
-                var unaryAuthHeader: String? = "unset"
-                var unaryAttempts = 0
-
-                val unaryResult = client.execute<String> { stub ->
-                    unaryAttempts++
-                    unaryAuthHeader = echo.callEchoOn(stub.channel).get(
-                        GrpcAuthInterceptor.AUTHORIZATION_KEY,
-                    )
-                    throw GrpcStatus.UNAUTHENTICATED.withDescription("denied").asException()
-                }
-
-                assertEquals("UNAUTHENTICATED", (unaryResult.exceptionOrNull() as ApiException).code)
-                assertNull(unaryAuthHeader)
-                assertEquals(1, unaryAttempts)
-
-                var streamAuthHeader: String? = "unset"
-                var streamAttempts = 0
-
-                try {
-                    client.executeStream<String> { stub ->
-                        streamAttempts++
-                        flow {
-                            streamAuthHeader = echo.callEchoOn(stub.channel).get(
-                                GrpcAuthInterceptor.AUTHORIZATION_KEY,
-                            )
-                            throw GrpcStatus.UNAUTHENTICATED.withDescription("denied").asException()
-                        }
-                    }.toList()
-                    fail("expected ApiException")
-                } catch (expected: ApiException) {
-                    assertEquals("UNAUTHENTICATED", expected.code)
-                }
-
-                assertNull(streamAuthHeader)
-                assertEquals(1, streamAttempts)
             }
         }
 

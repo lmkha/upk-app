@@ -10,8 +10,8 @@ import javax.inject.Singleton
 /**
  * Scoped gRPC client that owns an unauthenticated stub of type [S] so callers never hold the raw
  * stub directly. Calls never attach bearer metadata and never trigger token refresh, making this
- * safe for auth endpoints (such as `AuthService.RefreshToken`) without creating Hilt dependency
- * cycles.
+ * safe for public endpoints and auth services (such as `AuthService.RefreshToken`) without
+ * creating Hilt dependency cycles.
  */
 interface UnauthenticatedGrpcClient<S : AbstractStub<S>> {
 
@@ -46,28 +46,23 @@ interface UnauthenticatedGrpcClient<S : AbstractStub<S>> {
 class UnauthenticatedGrpcClientFactory @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
-    private val runner = GrpcCallRunner(
-        ioDispatcher = ioDispatcher,
-        tokenRefreshCoordinator = null,
-    )
-
     fun <S : AbstractStub<S>> create(stub: S): UnauthenticatedGrpcClient<S> =
         UnauthenticatedGrpcClientImpl(
             stub = stub,
-            runner = runner,
+            ioDispatcher = ioDispatcher,
         )
 }
 
 internal class UnauthenticatedGrpcClientImpl<S : AbstractStub<S>>(
     private val stub: S,
-    private val runner: GrpcCallRunner,
+    private val ioDispatcher: CoroutineDispatcher,
 ) : UnauthenticatedGrpcClient<S> {
 
     override suspend fun <T> execute(
         request: suspend (S) -> T,
-    ): Result<T> = runner.execute { request(stub) }
+    ): Result<T> = executeGrpcUnary(ioDispatcher = ioDispatcher) { request(stub) }
 
     override fun <T> executeStream(
         request: (S) -> Flow<T>,
-    ): Flow<T> = runner.executeStream { request(stub) }
+    ): Flow<T> = executeGrpcStream(ioDispatcher = ioDispatcher) { request(stub) }
 }

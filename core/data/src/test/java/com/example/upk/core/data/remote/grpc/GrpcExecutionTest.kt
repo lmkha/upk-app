@@ -37,22 +37,19 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 
-class GrpcCallRunnerTest {
+class GrpcExecutionTest {
 
     // ---------- Unary success and errors ----------
 
     @Test
-    fun `execute returns success value`() = runBlocking {
-        val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
-
-        val result = runner.execute { "ok" }
+    fun `executeGrpcUnary returns success value`() = runBlocking {
+        val result = executeGrpcUnary(ioDispatcher = ImmediateDispatcher()) { "ok" }
 
         assertEquals("ok", result.getOrThrow())
     }
 
     @Test
-    fun `execute maps StatusException rich error trailer into ApiException`() = runBlocking {
-        val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
+    fun `executeGrpcUnary maps StatusException rich error trailer into ApiException`() = runBlocking {
         val info = ErrorInfo.newBuilder().setReason("ORDER_NOT_FOUND").build()
         val rpcStatus = RpcStatus.newBuilder()
             .setCode(GrpcStatus.Code.NOT_FOUND.value())
@@ -68,7 +65,7 @@ class GrpcCallRunnerTest {
             put(GrpcErrorMapper.STATUS_DETAILS_KEY, rpcStatus.toByteArray())
         }
 
-        val result = runner.execute<String> {
+        val result = executeGrpcUnary<String>(ioDispatcher = ImmediateDispatcher()) {
             throw GrpcStatus.NOT_FOUND.asException(trailers)
         }
 
@@ -78,10 +75,8 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `execute maps StatusRuntimeException fallback into ApiException`() = runBlocking {
-        val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
-
-        val result = runner.execute<String> {
+    fun `executeGrpcUnary maps StatusRuntimeException fallback into ApiException`() = runBlocking {
+        val result = executeGrpcUnary<String>(ioDispatcher = ImmediateDispatcher()) {
             throw GrpcStatus.UNAVAILABLE.withDescription("Service down").asRuntimeException()
         }
 
@@ -91,20 +86,18 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `execute preserves non gRPC exception in failure`() = runBlocking {
-        val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
+    fun `executeGrpcUnary preserves non gRPC exception in failure`() = runBlocking {
         val io = IOException("socket closed")
 
-        val result = runner.execute<String> { throw io }
+        val result = executeGrpcUnary<String>(ioDispatcher = ImmediateDispatcher()) { throw io }
 
         assertSame(io, result.exceptionOrNull())
     }
 
     @Test
-    fun `execute rethrows CancellationException when coroutine is cancelled`() = runBlocking {
-        val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
+    fun `executeGrpcUnary rethrows CancellationException when coroutine is cancelled`() = runBlocking {
         val deferred = async {
-            runner.execute<String> {
+            executeGrpcUnary<String>(ioDispatcher = ImmediateDispatcher()) {
                 this@async.cancel()
                 throw CancellationException("cancelled")
             }
@@ -114,16 +107,16 @@ class GrpcCallRunnerTest {
             deferred.await()
             fail("expected CancellationException")
         } catch (expected: CancellationException) {
-            // execute must not swallow cancellation into a Result.failure
+            // executeGrpcUnary must not swallow cancellation into a Result.failure
         }
     }
 
     @Test
-    fun `execute returns failure for spurious CancellationException when coroutine is active`() =
+    fun `executeGrpcUnary returns failure for spurious CancellationException when coroutine is active`() =
         runBlocking {
-            val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
-
-            val result = runner.execute<String> { throw CancellationException("spurious") }
+            val result = executeGrpcUnary<String>(ioDispatcher = ImmediateDispatcher()) {
+                throw CancellationException("spurious")
+            }
 
             assertTrue(result.exceptionOrNull() is CancellationException)
         }
@@ -131,7 +124,7 @@ class GrpcCallRunnerTest {
     // ---------- Unary UNAUTHENTICATED refresh and retry ----------
 
     @Test
-    fun `execute refreshes token once and retries on UNAUTHENTICATED`() = runTest {
+    fun `executeGrpcUnary refreshes token once and retries on UNAUTHENTICATED`() = runTest {
         val tokenStore = FakeTokenStore(token = "expired")
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(
@@ -139,14 +132,13 @@ class GrpcCallRunnerTest {
             ),
         )
         val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-        val runner = GrpcCallRunner(
+        var attempts = 0
+
+        val result = executeGrpcUnary(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
             tokenRefresher = tokenRefresher,
-        )
-        var attempts = 0
-
-        val result = runner.execute {
+        ) {
             attempts++
             if (attempts == 1) {
                 throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
@@ -161,7 +153,7 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `execute retries at most once when UNAUTHENTICATED repeats`() = runTest {
+    fun `executeGrpcUnary retries at most once when UNAUTHENTICATED repeats`() = runTest {
         val tokenStore = FakeTokenStore(token = "expired")
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(
@@ -169,14 +161,13 @@ class GrpcCallRunnerTest {
             ),
         )
         val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-        val runner = GrpcCallRunner(
+        var attempts = 0
+
+        val result = executeGrpcUnary<String>(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
             tokenRefresher = tokenRefresher,
-        )
-        var attempts = 0
-
-        val result = runner.execute<String> {
+        ) {
             attempts++
             val message = if (attempts == 1) "first failure" else "second failure"
             throw GrpcStatus.UNAUTHENTICATED.withDescription(message).asException()
@@ -190,20 +181,19 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `execute does not retry and clears tokens when refresh fails`() = runTest {
+    fun `executeGrpcUnary does not retry and clears tokens when refresh fails`() = runTest {
         val tokenStore = FakeTokenStore(token = "expired")
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.failure(IllegalStateException("expired")),
         )
         val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-        val runner = GrpcCallRunner(
+        var attempts = 0
+
+        val result = executeGrpcUnary<String>(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
             tokenRefresher = tokenRefresher,
-        )
-        var attempts = 0
-
-        val result = runner.execute<String> {
+        ) {
             attempts++
             throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
         }
@@ -216,14 +206,13 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `execute does not retry when tokenRefreshCoordinator is null`() = runTest {
-        val runner = GrpcCallRunner(
-            ioDispatcher = ImmediateDispatcher(),
-            tokenRefreshCoordinator = null,
-        )
+    fun `executeGrpcUnary does not retry when tokenRefreshCoordinator is null`() = runTest {
         var attempts = 0
 
-        val result = runner.execute<String> {
+        val result = executeGrpcUnary<String>(
+            ioDispatcher = ImmediateDispatcher(),
+            tokenRefreshCoordinator = null,
+        ) {
             attempts++
             throw GrpcStatus.UNAUTHENTICATED.withDescription("expired").asException()
         }
@@ -234,7 +223,7 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `execute does not refresh on non UNAUTHENTICATED gRPC error`() = runTest {
+    fun `executeGrpcUnary does not refresh on non UNAUTHENTICATED gRPC error`() = runTest {
         val tokenStore = FakeTokenStore(token = "valid")
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(
@@ -242,14 +231,13 @@ class GrpcCallRunnerTest {
             ),
         )
         val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-        val runner = GrpcCallRunner(
+        var attempts = 0
+
+        val result = executeGrpcUnary<String>(
             ioDispatcher = ImmediateDispatcher(),
             tokenRefreshCoordinator = coordinator,
             tokenRefresher = tokenRefresher,
-        )
-        var attempts = 0
-
-        val result = runner.execute<String> {
+        ) {
             attempts++
             throw GrpcStatus.PERMISSION_DENIED.withDescription("forbidden").asException()
         }
@@ -277,17 +265,16 @@ class GrpcCallRunnerTest {
                 onRefreshStarted = { Thread.sleep(50) },
             )
             val coordinator = TokenRefreshCoordinator(tokenStore, dispatcher)
-            val runner = GrpcCallRunner(
-                ioDispatcher = ImmediateDispatcher(),
-                tokenRefreshCoordinator = coordinator,
-                tokenRefresher = tokenRefresher,
-            )
 
             val first = async(dispatcher) {
                 bothStarted.countDown()
                 bothStarted.await(5, TimeUnit.SECONDS)
                 var attempts = 0
-                runner.execute {
+                executeGrpcUnary(
+                    ioDispatcher = ImmediateDispatcher(),
+                    tokenRefreshCoordinator = coordinator,
+                    tokenRefresher = tokenRefresher,
+                ) {
                     attempts++
                     if (attempts == 1) throw GrpcStatus.UNAUTHENTICATED.asException()
                     "first-ok"
@@ -297,7 +284,11 @@ class GrpcCallRunnerTest {
                 bothStarted.countDown()
                 bothStarted.await(5, TimeUnit.SECONDS)
                 var attempts = 0
-                runner.execute {
+                executeGrpcUnary(
+                    ioDispatcher = ImmediateDispatcher(),
+                    tokenRefreshCoordinator = coordinator,
+                    tokenRefresher = tokenRefresher,
+                ) {
                     attempts++
                     if (attempts == 1) throw GrpcStatus.UNAUTHENTICATED.asException()
                     "second-ok"
@@ -315,10 +306,8 @@ class GrpcCallRunnerTest {
     // ---------- Streaming ----------
 
     @Test
-    fun `executeStream emits all items on success`() = runBlocking {
-        val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
-
-        val items = runner.executeStream {
+    fun `executeGrpcStream emits all items on success`() = runBlocking {
+        val items = executeGrpcStream(ioDispatcher = ImmediateDispatcher()) {
             flow {
                 emit(1)
                 emit(2)
@@ -330,11 +319,9 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `executeStream maps StatusException to ApiException`() = runBlocking {
-        val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
-
+    fun `executeGrpcStream maps StatusException to ApiException`() = runBlocking {
         try {
-            runner.executeStream<Int> {
+            executeGrpcStream<Int>(ioDispatcher = ImmediateDispatcher()) {
                 flow { throw GrpcStatus.INTERNAL.withDescription("boom").asException() }
             }.toList()
             fail("expected ApiException")
@@ -345,12 +332,11 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `executeStream preserves non gRPC exception`() = runBlocking {
-        val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
+    fun `executeGrpcStream preserves non gRPC exception`() = runBlocking {
         val io = IOException("stream closed")
 
         try {
-            runner.executeStream<Int> {
+            executeGrpcStream<Int>(ioDispatcher = ImmediateDispatcher()) {
                 flow { throw io }
             }.toList()
             fail("expected IOException")
@@ -360,7 +346,7 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `executeStream refreshes and retries once on UNAUTHENTICATED before first emission`() =
+    fun `executeGrpcStream refreshes and retries once on UNAUTHENTICATED before first emission`() =
         runTest {
             val tokenStore = FakeTokenStore(token = "expired")
             val tokenRefresher = FakeTokenRefresher(
@@ -369,14 +355,13 @@ class GrpcCallRunnerTest {
                 ),
             )
             val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-            val runner = GrpcCallRunner(
+            var attempts = 0
+
+            val items = executeGrpcStream(
                 ioDispatcher = ImmediateDispatcher(),
                 tokenRefreshCoordinator = coordinator,
                 tokenRefresher = tokenRefresher,
-            )
-            var attempts = 0
-
-            val items = runner.executeStream {
+            ) {
                 attempts++
                 flow {
                     if (attempts == 1) {
@@ -393,7 +378,7 @@ class GrpcCallRunnerTest {
         }
 
     @Test
-    fun `executeStream maps gRPC failure when retry after UNAUTHENTICATED fails`() = runTest {
+    fun `executeGrpcStream maps gRPC failure when retry after UNAUTHENTICATED fails`() = runTest {
         val tokenStore = FakeTokenStore(token = "expired")
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(
@@ -401,15 +386,14 @@ class GrpcCallRunnerTest {
             ),
         )
         val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-        val runner = GrpcCallRunner(
-            ioDispatcher = ImmediateDispatcher(),
-            tokenRefreshCoordinator = coordinator,
-            tokenRefresher = tokenRefresher,
-        )
         var attempts = 0
 
         try {
-            runner.executeStream<String> {
+            executeGrpcStream<String>(
+                ioDispatcher = ImmediateDispatcher(),
+                tokenRefreshCoordinator = coordinator,
+                tokenRefresher = tokenRefresher,
+            ) {
                 attempts++
                 flow {
                     val message = if (attempts == 1) "first failure" else "second failure"
@@ -427,7 +411,7 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `executeStream does not retry on UNAUTHENTICATED after emitting an item`() = runTest {
+    fun `executeGrpcStream does not retry on UNAUTHENTICATED after emitting an item`() = runTest {
         val tokenStore = FakeTokenStore(token = "expired")
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(
@@ -435,16 +419,15 @@ class GrpcCallRunnerTest {
             ),
         )
         val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
-        val runner = GrpcCallRunner(
-            ioDispatcher = ImmediateDispatcher(),
-            tokenRefreshCoordinator = coordinator,
-            tokenRefresher = tokenRefresher,
-        )
         val emitted = mutableListOf<String>()
         var attempts = 0
 
         try {
-            runner.executeStream {
+            executeGrpcStream(
+                ioDispatcher = ImmediateDispatcher(),
+                tokenRefreshCoordinator = coordinator,
+                tokenRefresher = tokenRefresher,
+            ) {
                 attempts++
                 flow {
                     emit("first")
@@ -463,15 +446,14 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `executeStream does not retry when tokenRefreshCoordinator is null`() = runTest {
-        val runner = GrpcCallRunner(
-            ioDispatcher = ImmediateDispatcher(),
-            tokenRefreshCoordinator = null,
-        )
+    fun `executeGrpcStream does not retry when tokenRefreshCoordinator is null`() = runTest {
         var attempts = 0
 
         try {
-            runner.executeStream<String> {
+            executeGrpcStream<String>(
+                ioDispatcher = ImmediateDispatcher(),
+                tokenRefreshCoordinator = null,
+            ) {
                 attempts++
                 flow { throw GrpcStatus.UNAUTHENTICATED.asException() }
             }.toList()
@@ -484,10 +466,9 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `executeStream rethrows CancellationException when coroutine is cancelled`() = runBlocking {
-        val runner = GrpcCallRunner(ioDispatcher = ImmediateDispatcher())
+    fun `executeGrpcStream rethrows CancellationException when coroutine is cancelled`() = runBlocking {
         val deferred = async {
-            runner.executeStream<String> {
+            executeGrpcStream<String>(ioDispatcher = ImmediateDispatcher()) {
                 flow {
                     this@async.cancel()
                     throw CancellationException("cancelled stream")
@@ -499,14 +480,14 @@ class GrpcCallRunnerTest {
             deferred.await()
             fail("expected CancellationException")
         } catch (expected: CancellationException) {
-            // executeStream must not swallow cancellation
+            // executeGrpcStream must not swallow cancellation
         }
     }
 
     // ---------- Thread offloading ----------
 
     @Test
-    fun `execute runs token lookup and request on ioDispatcher`() = runBlocking {
+    fun `executeGrpcUnary runs token lookup and request on ioDispatcher`() = runBlocking {
         val ioThread = AtomicReference<Thread>()
         val executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "grpc-io-test").also(ioThread::set)
@@ -529,13 +510,12 @@ class GrpcCallRunnerTest {
                 override fun clearTokens() = Unit
             }
             val coordinator = TokenRefreshCoordinator(tokenStore, ioDispatcher)
-            val runner = GrpcCallRunner(
+
+            val result = executeGrpcUnary(
                 ioDispatcher = ioDispatcher,
                 tokenRefreshCoordinator = coordinator,
                 tokenRefresher = FakeTokenRefresher(),
-            )
-
-            val result = runner.execute {
+            ) {
                 requestThread = Thread.currentThread()
                 "ok"
             }
@@ -551,7 +531,7 @@ class GrpcCallRunnerTest {
     }
 
     @Test
-    fun `executeStream runs token lookup and upstream flow on ioDispatcher`() = runBlocking {
+    fun `executeGrpcStream runs token lookup and upstream flow on ioDispatcher`() = runBlocking {
         val ioThread = AtomicReference<Thread>()
         val executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "grpc-io-test").also(ioThread::set)
@@ -575,14 +555,13 @@ class GrpcCallRunnerTest {
                 override fun clearTokens() = Unit
             }
             val coordinator = TokenRefreshCoordinator(tokenStore, ioDispatcher)
-            val runner = GrpcCallRunner(
+            val collected = mutableListOf<String>()
+
+            executeGrpcStream(
                 ioDispatcher = ioDispatcher,
                 tokenRefreshCoordinator = coordinator,
                 tokenRefresher = FakeTokenRefresher(),
-            )
-            val collected = mutableListOf<String>()
-
-            runner.executeStream {
+            ) {
                 flow {
                     upstreamThread = Thread.currentThread()
                     emit("a")

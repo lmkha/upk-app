@@ -1,8 +1,16 @@
 package com.example.upk.core.data.remote.rest
 
 import com.example.upk.core.common.IoDispatcher
+import com.example.upk.core.common.errors.EmptyErrorBodyException
+import com.example.upk.core.common.errors.EmptyResponseBodyException
+import com.example.upk.core.common.errors.NonJsonFormatException
+import com.example.upk.core.common.network.ApiException
 import com.example.upk.core.common.network.ApiResponseBody
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -77,7 +85,7 @@ interface RestClient<A : Any> {
 }
 
 /**
- * Creates [RestClient] instances backed by a single shared [RestCallRunner].
+ * Creates [RestClient] instances backed by shared [Json] and IO dispatcher configuration.
  *
  * Callers pass the `@AuthenticatedRetrofit` or `@UnauthenticatedRetrofit` instance into [create]
  * so this factory never depends on auth interceptors or token providers, preventing circular Hilt
@@ -85,41 +93,96 @@ interface RestClient<A : Any> {
  */
 @Singleton
 class RestClientFactory @Inject constructor(
-    json: Json,
-    @IoDispatcher ioDispatcher: CoroutineDispatcher,
+    private val json: Json,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
-    private val runner = RestCallRunner(
-        json = json,
-        ioDispatcher = ioDispatcher,
-    )
-
     fun <A : Any> create(
         retrofit: Retrofit,
         apiClass: Class<A>,
     ): RestClient<A> = RestClientImpl(
         api = retrofit.create(apiClass),
-        runner = runner,
+        json = json,
+        ioDispatcher = ioDispatcher,
     )
 }
 
 internal class RestClientImpl<A : Any>(
     private val api: A,
-    private val runner: RestCallRunner,
+    private val json: Json,
+    private val ioDispatcher: CoroutineDispatcher,
 ) : RestClient<A> {
 
     override suspend fun <T> execute(
         request: suspend (A) -> Response<ApiResponseBody.Success<T>>,
-    ): Result<T> = runner.execute { request(api) }
+    ): Result<T> = executeForResponse(request).map { it.data }
 
     override suspend fun <T> executeForResponse(
         request: suspend (A) -> Response<ApiResponseBody.Success<T>>,
-    ): Result<ApiResponse<T>> = runner.executeForResponse { request(api) }
+    ): Result<ApiResponse<T>> = withContext(ioDispatcher) {
+        executeChecked { request(api) }.mapCatching { response ->
+            val body = response.body()
+                ?: throw EmptyResponseBodyException(httpCode = response.code())
+            ApiResponse(
+                data = body.data,
+                message = body.message,
+                code = response.code(),
+                headers = response.headers(),
+            )
+        }
+    }
 
     override suspend fun executeNoContent(
         request: suspend (A) -> Response<Unit>,
-    ): Result<Unit> = runner.executeNoContent { request(api) }
+    ): Result<Unit> = withContext(ioDispatcher) {
+        executeChecked { request(api) }.map { }
+    }
 
     override suspend fun executeRaw(
         request: suspend (A) -> Response<ResponseBody>,
-    ): Result<Response<ResponseBody>> = runner.executeRaw { request(api) }
+    ): Result<Response<ResponseBody>> = withContext(ioDispatcher) {
+        executeChecked { request(api) }
+    }
+
+    private suspend fun <T> executeChecked(
+        request: suspend () -> Response<T>,
+    ): Result<Response<T>> {
+        return try {
+            val response = request()
+
+            if (response.isSuccessful) {
+                Result.success(response)
+            } else {
+                Result.failure(parseError(response))
+            }
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            Result.failure(e)
+        }
+    }
+
+    private fun parseError(response: Response<*>): Exception {
+        val errorString = response.errorBody()?.string()
+
+        if (errorString.isNullOrBlank()) {
+            return EmptyErrorBodyException(
+                httpCode = response.code(),
+                httpMessage = response.message(),
+            )
+        }
+
+        return try {
+            val errorBody = json.decodeFromString<ApiResponseBody.Failure>(errorString)
+            errorBody.toApiException()
+        } catch (e: SerializationException) {
+            NonJsonFormatException(response.code(), errorString, e)
+        }
+    }
+
+    private fun ApiResponseBody.Failure.toApiException(): ApiException {
+        return ApiException(
+            code = this.code,
+            message = this.message,
+            fieldErrors = this.fieldErrors,
+        )
+    }
 }

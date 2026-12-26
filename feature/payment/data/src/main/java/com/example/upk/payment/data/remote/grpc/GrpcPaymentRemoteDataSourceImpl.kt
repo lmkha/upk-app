@@ -1,6 +1,7 @@
 package com.example.upk.payment.data.remote.grpc
 
-import com.example.upk.core.data.remote.grpc.GrpcServiceClient
+import com.example.upk.core.data.remote.grpc.AuthenticatedGrpcClient
+import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClient
 import com.example.upk.core.grpcproto.payment.v1.PaymentServiceGrpcKt
 import com.example.upk.core.grpcproto.payment.v1.createBindingRequest
 import com.example.upk.core.grpcproto.payment.v1.getAvailablePaymentProvidersRequest
@@ -14,17 +15,18 @@ import javax.inject.Singleton
 /**
  * gRPC implementation of [PaymentRemoteDataSource] using the shared gRPC channel.
  *
- * Holds only a [GrpcServiceClient] (never the raw stub) so every RPC explicitly selects
- * authenticated or unauthenticated execution with Rich Error Model mapping and cancellation
- * propagation.
+ * Holds only scoped [AuthenticatedGrpcClient] and [UnauthenticatedGrpcClient] instances (never
+ * the raw stub) so every RPC enforces its auth policy at compile time with Rich Error Model
+ * mapping and cancellation propagation.
  */
 @Singleton
 class GrpcPaymentRemoteDataSourceImpl @Inject constructor(
-    private val paymentGrpcClient: GrpcServiceClient<PaymentServiceGrpcKt.PaymentServiceCoroutineStub>,
+    private val paymentGrpcClient: AuthenticatedGrpcClient<PaymentServiceGrpcKt.PaymentServiceCoroutineStub>,
+    private val publicPaymentGrpcClient: UnauthenticatedGrpcClient<PaymentServiceGrpcKt.PaymentServiceCoroutineStub>,
 ) : PaymentRemoteDataSource {
 
     override suspend fun createBinding(): Result<CreatePaymentBindingDto> {
-        return paymentGrpcClient.executeAuthenticated { stub ->
+        return paymentGrpcClient.execute { stub ->
             val request = createBindingRequest {
                 method = CreateBindingDefaults.METHOD
                 userId = CreateBindingDefaults.USER_ID
@@ -51,7 +53,7 @@ class GrpcPaymentRemoteDataSourceImpl @Inject constructor(
     }
 
     override suspend fun getAvailablePaymentProviders(): Result<List<PaymentProviderDto>> {
-        return paymentGrpcClient.executeUnauthenticated { stub ->
+        return publicPaymentGrpcClient.execute { stub ->
             val response = stub.getAvailablePaymentProviders(
                 getAvailablePaymentProvidersRequest {},
             )
