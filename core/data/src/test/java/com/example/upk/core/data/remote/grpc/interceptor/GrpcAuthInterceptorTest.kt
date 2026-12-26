@@ -1,6 +1,6 @@
 package com.example.upk.core.data.remote.grpc.interceptor
 
-import com.example.upk.core.data.remote.FakeTokenProvider
+import com.example.upk.core.data.remote.FakeTokenStore
 import com.example.upk.core.data.remote.grpc.GrpcTestSupport.executeThrough
 import io.grpc.Metadata
 import org.junit.Assert.assertEquals
@@ -16,7 +16,7 @@ class GrpcAuthInterceptorTest {
 
     @Test
     fun `adds bearer authorization metadata when access token exists`() {
-        val interceptor = GrpcAuthInterceptor(FakeTokenProvider(token = "abc123"))
+        val interceptor = GrpcAuthInterceptor(FakeTokenStore(token = "abc123"))
 
         val sent = executeThrough(interceptor)
 
@@ -25,7 +25,7 @@ class GrpcAuthInterceptorTest {
 
     @Test
     fun `adds no authorization metadata when access token is null`() {
-        val interceptor = GrpcAuthInterceptor(FakeTokenProvider(token = null))
+        val interceptor = GrpcAuthInterceptor(FakeTokenStore(token = null))
 
         val sent = executeThrough(interceptor)
 
@@ -34,7 +34,7 @@ class GrpcAuthInterceptorTest {
 
     @Test
     fun `adds no authorization metadata when access token is empty`() {
-        val interceptor = GrpcAuthInterceptor(FakeTokenProvider(token = ""))
+        val interceptor = GrpcAuthInterceptor(FakeTokenStore(token = ""))
 
         val sent = executeThrough(interceptor)
 
@@ -43,7 +43,7 @@ class GrpcAuthInterceptorTest {
 
     @Test
     fun `replaces existing authorization metadata without duplicates`() {
-        val interceptor = GrpcAuthInterceptor(FakeTokenProvider(token = "fresh"))
+        val interceptor = GrpcAuthInterceptor(FakeTokenStore(token = "fresh"))
         val initial = Metadata().apply {
             put(GrpcAuthInterceptor.AUTHORIZATION_KEY, "Bearer stale")
         }
@@ -58,7 +58,7 @@ class GrpcAuthInterceptorTest {
 
     @Test
     fun `preserves unrelated metadata`() {
-        val interceptor = GrpcAuthInterceptor(FakeTokenProvider(token = "abc123"))
+        val interceptor = GrpcAuthInterceptor(FakeTokenStore(token = "abc123"))
         val initial = Metadata().apply {
             put(traceKey, "t1")
         }
@@ -71,11 +71,11 @@ class GrpcAuthInterceptorTest {
 
     @Test
     fun `reads the token on every call so a refreshed token is picked up`() {
-        val tokenProvider = FakeTokenProvider(token = "old")
-        val interceptor = GrpcAuthInterceptor(tokenProvider)
+        val tokenStore = FakeTokenStore(token = "old")
+        val interceptor = GrpcAuthInterceptor(tokenStore)
         executeThrough(interceptor)
 
-        tokenProvider.token = "new"
+        tokenStore.token = "new"
         val sent = executeThrough(interceptor)
 
         assertEquals("Bearer new", sent.get(GrpcAuthInterceptor.AUTHORIZATION_KEY))

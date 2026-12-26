@@ -1,6 +1,6 @@
 package com.example.upk.core.data.remote.grpc.interceptor
 
-import com.example.upk.core.data.remote.TokenProvider
+import com.example.upk.core.data.remote.TokenStore
 import io.grpc.CallOptions
 import io.grpc.Channel
 import io.grpc.ClientCall
@@ -18,7 +18,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class GrpcAuthInterceptor @Inject constructor(
-    private val tokenProvider: TokenProvider,
+    private val tokenStore: TokenStore,
 ) : ClientInterceptor {
 
     override fun <ReqT, RespT> interceptCall(
@@ -29,7 +29,7 @@ class GrpcAuthInterceptor @Inject constructor(
         val delegate = next.newCall(method, callOptions)
         return object : ForwardingClientCall.SimpleForwardingClientCall<ReqT, RespT>(delegate) {
             override fun start(responseListener: Listener<RespT>, headers: Metadata) {
-                val token = tokenProvider.getAccessToken()
+                val token = tokenStore.getAccessToken()
                 if (!token.isNullOrEmpty()) {
                     headers.discardAll(AUTHORIZATION_KEY)
                     headers.put(AUTHORIZATION_KEY, "Bearer $token")

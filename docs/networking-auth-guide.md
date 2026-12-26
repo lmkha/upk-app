@@ -6,21 +6,21 @@ Concise developer reference for the Retrofit/OkHttp network stack, standardized 
 
 ## 1. Architecture Overview
 
-Network infrastructure lives in `:core:data` and `:core:common`. Feature modules never depend on each other; instead, `:core:data` defines contracts (`TokenProvider`, `AppLanguageProvider`) that feature `data` modules implement and bind via Hilt:
+Network infrastructure lives in `:core:data` and `:core:common`. Feature modules never depend on each other; instead, `:core:data` defines contracts (`TokenStore`, `TokenRefresher`, `AppLanguageProvider`) that feature `data` modules implement and bind via Hilt:
 
 ```mermaid
 flowchart LR
     FeatureData[":feature:&lt;name&gt;:data<br/>Api + RemoteDataSourceImpl"] --> CoreData[":core:data<br/>NetworkModule + RestClient"]
     CoreData --> CoreCommon[":core:common<br/>ApiResponseBody + ApiException"]
-    AuthData[":feature:auth:data<br/>TokenProviderImpl + AuthPreferences"] -. "@Binds TokenProvider" .-> CoreData
+    AuthData[":feature:auth:data<br/>TokenStoreImpl + TokenRefresherImpl + AuthPreferences"] -. "@Binds TokenStore / @Provides TokenRefresher" .-> CoreData
     SettingsData[":feature:settings:data<br/>SettingsAppLanguageProviderImpl"] -. "@Binds AppLanguageProvider" .-> CoreData
 ```
 
 | Module | Package | Responsibility |
 | --- | --- | --- |
 | `:core:common` | `com.example.upk.core.common.{network,errors}` | `ApiResponseBody`, `ApiException`, `FieldError`, `EmptyResponseBodyException`, `EmptyErrorBodyException`, `NonJsonFormatException`, `@ApplicationScope`, `@IoDispatcher` |
-| `:core:data` | `com.example.upk.core.data.remote` (`.rest`, `.grpc`) | Shared: `TokenProvider`, `AppLanguageProvider`, `TokenRefreshCoordinator`. REST (`.rest`): `NetworkModule` (shared OkHttp `ConnectionPool` and `Dispatcher`), `RestQualifiers` (`@AuthenticatedRetrofit`, `@UnauthenticatedRetrofit`), `RestClient` (`RestClientFactory`), `RestCallRunner`, `ApiResponse`, OkHttp interceptors (`AuthInterceptor`, `TokenAuthenticator`, `AcceptLanguageInterceptor`). gRPC (`.grpc`): `GrpcModule` (single shared `ManagedChannel`), `GrpcServiceClient` (`GrpcServiceClientFactory`), `UnauthenticatedGrpcClient` (`UnauthenticatedGrpcClientFactory`), `GrpcErrorMapper`, gRPC interceptors (`GrpcAuthInterceptor`, `GrpcAcceptLanguageInterceptor`) |
-| `:feature:auth:data` | `com.example.upk.auth.data` | `TokenProviderImpl`, `RestClient<AuthApi>` (bound to `@UnauthenticatedRetrofit`), `UnauthenticatedGrpcClient<AuthServiceCoroutineStub>`, `AuthRemoteDataSource`, `AuthLocalDataSource`, Proto DataStore (`auth_preferences.pb`) |
+| `:core:data` | `com.example.upk.core.data.remote` (`.rest`, `.grpc`) | Shared: `TokenStore`, `TokenRefresher` (`@RestTokenRefresher`, `@GrpcTokenRefresher`), `RefreshedTokens`, `AppLanguageProvider`, `TokenRefreshCoordinator`. REST (`.rest`): `NetworkModule` (shared OkHttp `ConnectionPool` and `Dispatcher`), `RestQualifiers` (`@AuthenticatedRetrofit`, `@UnauthenticatedRetrofit`), `RestClient` (`RestClientFactory`), `RestCallRunner`, `ApiResponse`, OkHttp interceptors (`AuthInterceptor`, `TokenAuthenticator`, `AcceptLanguageInterceptor`). gRPC (`.grpc`): `GrpcModule` (single shared `ManagedChannel`), `GrpcServiceClient` (`GrpcServiceClientFactory`), `UnauthenticatedGrpcClient` (`UnauthenticatedGrpcClientFactory`), `GrpcErrorMapper`, gRPC interceptors (`GrpcAuthInterceptor`, `GrpcAcceptLanguageInterceptor`) |
+| `:feature:auth:data` | `com.example.upk.auth.data` | `TokenStoreImpl`, `TokenRefresherImpl`, `RestClient<AuthApi>` (bound to `@UnauthenticatedRetrofit`), `UnauthenticatedGrpcClient<AuthServiceCoroutineStub>`, `AuthRemoteDataSource`, `AuthLocalDataSource`, Proto DataStore (`auth_preferences.pb`) |
 | `:feature:settings:data` | `com.example.upk.settings.data.language` | `SettingsAppLanguageProviderImpl` + `@Volatile LanguageSnapshot` feeding `Accept-Language` without blocking OkHttp threads |
 
 ---
@@ -36,7 +36,7 @@ flowchart LR
 
 ### Why two stacks?
 
-1. **Prevents circular DI:** `TokenAuthenticator` depends on `TokenProvider` (`TokenProviderImpl`), which depends on `AuthRemoteDataSource` → `AuthApi`. Providing `RestClient<AuthApi>` via `RestClientFactory.create(unauthenticatedRetrofit, AuthApi::class.java)` breaks the cycle because `RestClientFactory` does not depend on either Retrofit instance.
+1. **Prevents circular DI:** `TokenAuthenticator` depends on `TokenRefreshCoordinator` (which depends only on `TokenStore` and `@IoDispatcher`) and `@RestTokenRefresher TokenRefresher` (`TokenRefresherImpl` → `RestAuthRemoteDataSourceImpl` → `RestClient<AuthApi>`). Providing `RestClient<AuthApi>` via `RestClientFactory.create(unauthenticatedRetrofit, AuthApi::class.java)` breaks the cycle because `RestClientFactory` does not depend on either Retrofit instance.
 2. **Prevents 401 refresh loops:** A failed token refresh returns `401` and must **not** trigger `TokenAuthenticator` again.
 
 ### Mixing authenticated and public endpoints in one feature
@@ -57,22 +57,25 @@ Request (AuthenticatedOkHttpClient)
  └── Server returns 401
       └── TokenAuthenticator.authenticate()
            ├── Retry count > 2? -> return null (stop infinite loop)
-           └── TokenRefreshCoordinator.refreshTokenBlocking(requestToken) (shared ReentrantLock)
+           └── TokenRefreshCoordinator.refreshTokenBlocking(requestToken, restTokenRefresher) (shared ReentrantLock)
                 ├── currentToken != requestToken? -> another caller already refreshed; reuse it
-                └── else -> tokenProvider.refreshToken()
-                     ├── Success -> save new tokens to Proto DataStore, retry with new Bearer token
-                     └── Null/Failure -> tokenProvider.clearTokens(), return null
+                ├── currentRefreshToken null/empty? -> tokenStore.clearTokens(), return null
+                └── else -> refresher.refresh(currentRefreshToken)
+                     ├── Success -> tokenStore.saveTokens(access, refresh), retry with new Bearer token
+                     └── Failure -> tokenStore.clearTokens(), return null
 ```
 
 ### Key Classes
 
 | File | Role |
 | --- | --- |
-| `AuthInterceptor.kt` | Reads `tokenProvider.getAccessToken()` and attaches `Authorization: Bearer <token>` when non-empty |
-| `TokenAuthenticator.kt` | Handles HTTP `401`, caps retries at 2 prior responses, and delegates refresh/clear coordination to `TokenRefreshCoordinator` |
-| `TokenRefreshCoordinator.kt` | Single shared `ReentrantLock` coordinating double-checked token refresh and `clearTokens()` across REST (blocking) and coroutine/gRPC (`@IoDispatcher`) callers |
-| `TokenProvider.kt` | Synchronous contract (`getAccessToken`, `refreshToken`, `clearTokens`) consumed by OkHttp |
-| `TokenProviderImpl.kt` | Bridges OkHttp's synchronous callbacks to Proto DataStore (`auth_preferences.pb`) and `AuthRemoteDataSource.refreshToken(...)` |
+| `AuthInterceptor.kt` | Reads `tokenStore.getAccessToken()` and attaches `Authorization: Bearer <token>` when non-empty |
+| `TokenAuthenticator.kt` | Handles HTTP `401`, caps retries at 2 prior responses, and passes `@RestTokenRefresher` into `TokenRefreshCoordinator` |
+| `TokenRefreshCoordinator.kt` | Single shared `ReentrantLock` owning double-checked token refresh, persistence via `TokenStore`, and `clearTokens()` across REST (blocking) and coroutine/gRPC (`@IoDispatcher`) callers |
+| `TokenStore.kt` | Synchronous local persistence contract (`getAccessToken`, `getRefreshToken`, `saveTokens`, `clearTokens`) with no remote dependencies |
+| `TokenStoreImpl.kt` | Bridges `TokenStore`'s synchronous callbacks to `AuthLocalDataSource` (Proto DataStore `auth_preferences.pb`) |
+| `TokenRefresher.kt` | Suspending remote refresh contract (`refresh(refreshToken): Result<RefreshedTokens>`) plus `@RestTokenRefresher` and `@GrpcTokenRefresher` qualifiers |
+| `TokenRefresherImpl.kt` | Thin adapter wrapping a single transport-specific `AuthRemoteDataSource` into `TokenRefresher` (no branching) |
 
 ---
 

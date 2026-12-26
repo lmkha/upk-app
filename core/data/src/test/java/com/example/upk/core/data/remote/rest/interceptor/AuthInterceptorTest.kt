@@ -1,6 +1,6 @@
 package com.example.upk.core.data.remote.rest.interceptor
 
-import com.example.upk.core.data.remote.FakeTokenProvider
+import com.example.upk.core.data.remote.FakeTokenStore
 import com.example.upk.core.data.remote.rest.OkHttpTestSupport.executeThrough
 import com.example.upk.core.data.remote.rest.OkHttpTestSupport.request
 import org.junit.Assert.assertEquals
@@ -11,7 +11,7 @@ class AuthInterceptorTest {
 
     @Test
     fun `adds bearer header when access token exists`() {
-        val interceptor = AuthInterceptor(FakeTokenProvider(token = "abc123"))
+        val interceptor = AuthInterceptor(FakeTokenStore(token = "abc123"))
 
         val sent = executeThrough(interceptor)
 
@@ -20,7 +20,7 @@ class AuthInterceptorTest {
 
     @Test
     fun `adds no header when access token is null`() {
-        val interceptor = AuthInterceptor(FakeTokenProvider(token = null))
+        val interceptor = AuthInterceptor(FakeTokenStore(token = null))
 
         val sent = executeThrough(interceptor)
 
@@ -29,7 +29,7 @@ class AuthInterceptorTest {
 
     @Test
     fun `adds no header when access token is empty`() {
-        val interceptor = AuthInterceptor(FakeTokenProvider(token = ""))
+        val interceptor = AuthInterceptor(FakeTokenStore(token = ""))
 
         val sent = executeThrough(interceptor)
 
@@ -38,7 +38,7 @@ class AuthInterceptorTest {
 
     @Test
     fun `keeps other headers and url untouched`() {
-        val interceptor = AuthInterceptor(FakeTokenProvider(token = "abc123"))
+        val interceptor = AuthInterceptor(FakeTokenStore(token = "abc123"))
         val original = request { header("X-Trace", "t1") }
 
         val sent = executeThrough(interceptor, original)
@@ -49,11 +49,11 @@ class AuthInterceptorTest {
 
     @Test
     fun `reads the token on every request so a refreshed token is picked up`() {
-        val tokenProvider = FakeTokenProvider(token = "old")
-        val interceptor = AuthInterceptor(tokenProvider)
+        val tokenStore = FakeTokenStore(token = "old")
+        val interceptor = AuthInterceptor(tokenStore)
         executeThrough(interceptor)
 
-        tokenProvider.token = "new"
+        tokenStore.token = "new"
         val sent = executeThrough(interceptor)
 
         assertEquals("Bearer new", sent.header("Authorization"))

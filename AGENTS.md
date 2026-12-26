@@ -7,7 +7,7 @@ Multi-module Android app. Kotlin, Jetpack Compose, Hilt, Proto DataStore, Retrof
 ```text
 app/                      entry point: MainActivity, UPKApplication, navigation, theme, AppModule
 core/common/              shared models, network error types, DI qualifiers (@ApplicationScope)
-core/data/                network stack: Retrofit/OkHttp, interceptors, TokenProvider, AppLanguageProvider
+core/data/                network stack: Retrofit/OkHttp, interceptors, TokenStore, TokenRefresher, AppLanguageProvider
 core/domain/              shared domain contracts
 core/ui/                  shared Compose components, including the interactive tutorial overlay kit
 core/analytics/           AnalyticsTracker contract and events, Firebase implementation, Hilt binding
