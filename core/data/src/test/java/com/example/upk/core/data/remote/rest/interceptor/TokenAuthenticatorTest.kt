@@ -1,6 +1,5 @@
 package com.example.upk.core.data.remote.rest.interceptor
 
-import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.FakeTokenRefresher
 import com.example.upk.core.data.remote.FakeTokenStore
 import com.example.upk.core.data.remote.RefreshedTokens
@@ -26,7 +25,8 @@ class TokenAuthenticatorTest {
         tokenRefresher: FakeTokenRefresher,
     ): TokenAuthenticator =
         TokenAuthenticator(
-            TokenRefreshCoordinator(tokenStore, tokenRefresher, Dispatchers.Unconfined),
+            tokenRefreshCoordinator = TokenRefreshCoordinator(tokenStore, Dispatchers.Unconfined),
+            tokenRefresher = tokenRefresher,
         )
 
     private fun unauthorized(token: String?, priorResponse: Response? = null): Response {
@@ -56,7 +56,6 @@ class TokenAuthenticatorTest {
         assertNotNull(retry)
         assertEquals("Bearer new", retry!!.header("Authorization"))
         assertEquals(1, tokenRefresher.refreshCallCount)
-        assertEquals(AuthTransport.REST, tokenRefresher.lastRefreshTransport)
         assertEquals(1, tokenStore.saveTokensCallCount)
         assertEquals(0, tokenStore.clearCallCount)
     }

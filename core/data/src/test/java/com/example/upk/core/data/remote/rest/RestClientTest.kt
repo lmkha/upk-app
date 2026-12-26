@@ -4,7 +4,6 @@ import com.example.upk.core.common.CoreCommonModule
 import com.example.upk.core.common.network.ApiException
 import com.example.upk.core.common.network.ApiResponseBody
 import com.example.upk.core.data.remote.AppLanguageProvider
-import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.FakeTokenRefresher
 import com.example.upk.core.data.remote.FakeTokenStore
 import com.example.upk.core.data.remote.RefreshedTokens
@@ -89,7 +88,6 @@ class RestClientTest {
                     server.recordedRequests.map { it.headers["accept-language"] },
                 )
                 assertEquals(1, tokenRefresher.refreshCallCount)
-                assertEquals(AuthTransport.REST, tokenRefresher.lastRefreshTransport)
             }
         }
 
@@ -241,7 +239,6 @@ class RestClientTest {
         val tokenStore = FakeTokenStore(token = "valid")
         val coordinator = TokenRefreshCoordinator(
             tokenStore = tokenStore,
-            tokenRefresher = FakeTokenRefresher(),
             ioDispatcher = ImmediateDispatcher(),
         )
         val unauthenticatedClient = NetworkModule.provideUnauthenticatedOkHttpClient(
@@ -252,7 +249,7 @@ class RestClientTest {
         val authenticatedClient = NetworkModule.provideAuthenticatedOkHttpClient(
             baseClient = unauthenticatedClient,
             authInterceptor = AuthInterceptor(tokenStore),
-            tokenAuthenticator = TokenAuthenticator(coordinator),
+            tokenAuthenticator = TokenAuthenticator(coordinator, FakeTokenRefresher()),
         )
 
         assertSame(unauthenticatedClient.connectionPool, authenticatedClient.connectionPool)
@@ -273,7 +270,7 @@ class RestClientTest {
         tokenStore: FakeTokenStore,
         tokenRefresher: FakeTokenRefresher,
     ): Retrofit {
-        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
         val unauthenticatedClient = NetworkModule.provideUnauthenticatedOkHttpClient(
             acceptLanguageInterceptor = AcceptLanguageInterceptor(
                 FakeAppLanguageProvider("vi-VN"),
@@ -282,7 +279,7 @@ class RestClientTest {
         val authenticatedClient = NetworkModule.provideAuthenticatedOkHttpClient(
             baseClient = unauthenticatedClient,
             authInterceptor = AuthInterceptor(tokenStore),
-            tokenAuthenticator = TokenAuthenticator(coordinator),
+            tokenAuthenticator = TokenAuthenticator(coordinator, tokenRefresher),
         )
         return createRetrofit(baseUrl, authenticatedClient)
     }

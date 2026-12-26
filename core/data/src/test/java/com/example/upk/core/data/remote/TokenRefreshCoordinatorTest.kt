@@ -21,7 +21,7 @@ class TokenRefreshCoordinatorTest {
     @Test
     fun `currentAccessToken returns stored access token`() {
         val tokenStore = FakeTokenStore(token = "stored-token")
-        val coordinator = TokenRefreshCoordinator(tokenStore, FakeTokenRefresher(), TrackingDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, TrackingDispatcher())
 
         val result = coordinator.currentAccessToken()
 
@@ -31,7 +31,7 @@ class TokenRefreshCoordinatorTest {
     @Test
     fun `currentAccessToken returns null when no token is stored`() {
         val tokenStore = FakeTokenStore(token = null)
-        val coordinator = TokenRefreshCoordinator(tokenStore, FakeTokenRefresher(), TrackingDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, TrackingDispatcher())
 
         val result = coordinator.currentAccessToken()
 
@@ -46,17 +46,16 @@ class TokenRefreshCoordinatorTest {
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(RefreshedTokens(accessToken = "new", refreshToken = "new-refresh")),
         )
-        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, TrackingDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, TrackingDispatcher())
 
         val result = coordinator.refreshTokenBlocking(
             failedAccessToken = "old",
-            transport = AuthTransport.REST,
+            refresher = tokenRefresher,
         )
 
         assertEquals("new", result)
         assertEquals(1, tokenRefresher.refreshCallCount)
         assertEquals("old-refresh", tokenRefresher.lastRefreshToken)
-        assertEquals(AuthTransport.REST, tokenRefresher.lastRefreshTransport)
         assertEquals(1, tokenStore.saveTokensCallCount)
         assertEquals("new", tokenStore.token)
         assertEquals("new-refresh", tokenStore.storedRefreshToken)
@@ -69,11 +68,11 @@ class TokenRefreshCoordinatorTest {
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(RefreshedTokens(accessToken = "newer", refreshToken = "newer-refresh")),
         )
-        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, TrackingDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, TrackingDispatcher())
 
         val result = coordinator.refreshTokenBlocking(
             failedAccessToken = "old",
-            transport = AuthTransport.REST,
+            refresher = tokenRefresher,
         )
 
         assertEquals("new", result)
@@ -88,17 +87,16 @@ class TokenRefreshCoordinatorTest {
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(RefreshedTokens(accessToken = "new", refreshToken = "new-refresh")),
         )
-        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, TrackingDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, TrackingDispatcher())
 
         val result = coordinator.refreshTokenBlocking(
             failedAccessToken = null,
-            transport = AuthTransport.REST,
+            refresher = tokenRefresher,
         )
 
         assertEquals("new", result)
         assertEquals(1, tokenRefresher.refreshCallCount)
         assertEquals("old-refresh", tokenRefresher.lastRefreshToken)
-        assertEquals(AuthTransport.REST, tokenRefresher.lastRefreshTransport)
         assertEquals(1, tokenStore.saveTokensCallCount)
         assertEquals(0, tokenStore.clearCallCount)
     }
@@ -109,11 +107,11 @@ class TokenRefreshCoordinatorTest {
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(RefreshedTokens(accessToken = "new", refreshToken = "new-refresh")),
         )
-        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, TrackingDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, TrackingDispatcher())
 
         val result = coordinator.refreshTokenBlocking(
             failedAccessToken = null,
-            transport = AuthTransport.REST,
+            refresher = tokenRefresher,
         )
 
         assertEquals("stored", result)
@@ -127,11 +125,11 @@ class TokenRefreshCoordinatorTest {
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(RefreshedTokens(accessToken = "new", refreshToken = "new-refresh")),
         )
-        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, TrackingDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, TrackingDispatcher())
 
         val result = coordinator.refreshTokenBlocking(
             failedAccessToken = "old",
-            transport = AuthTransport.REST,
+            refresher = tokenRefresher,
         )
 
         assertNull(result)
@@ -148,11 +146,11 @@ class TokenRefreshCoordinatorTest {
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.success(RefreshedTokens(accessToken = "new", refreshToken = "new-refresh")),
         )
-        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, TrackingDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, TrackingDispatcher())
 
         val result = coordinator.refreshTokenBlocking(
             failedAccessToken = "old",
-            transport = AuthTransport.GRPC,
+            refresher = tokenRefresher,
         )
 
         assertNull(result)
@@ -169,17 +167,16 @@ class TokenRefreshCoordinatorTest {
         val tokenRefresher = FakeTokenRefresher(
             refreshResult = Result.failure(IllegalStateException("expired")),
         )
-        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, TrackingDispatcher())
+        val coordinator = TokenRefreshCoordinator(tokenStore, TrackingDispatcher())
 
         val result = coordinator.refreshTokenBlocking(
             failedAccessToken = "old",
-            transport = AuthTransport.REST,
+            refresher = tokenRefresher,
         )
 
         assertNull(result)
         assertEquals(1, tokenRefresher.refreshCallCount)
         assertEquals("old-refresh", tokenRefresher.lastRefreshToken)
-        assertEquals(AuthTransport.REST, tokenRefresher.lastRefreshTransport)
         assertEquals(0, tokenStore.saveTokensCallCount)
         assertEquals(1, tokenStore.clearCallCount)
         assertNull(tokenStore.token)
@@ -195,18 +192,17 @@ class TokenRefreshCoordinatorTest {
             refreshResult = Result.success(RefreshedTokens(accessToken = "new", refreshToken = "new-refresh")),
         )
         val dispatcher = TrackingDispatcher()
-        val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, dispatcher)
+        val coordinator = TokenRefreshCoordinator(tokenStore, dispatcher)
 
         val result = coordinator.refreshToken(
             failedAccessToken = "old",
-            transport = AuthTransport.GRPC,
+            refresher = tokenRefresher,
         )
 
         assertEquals("new", result)
         assertEquals(1, dispatcher.dispatchCount)
         assertEquals(1, tokenRefresher.refreshCallCount)
         assertEquals("old-refresh", tokenRefresher.lastRefreshToken)
-        assertEquals(AuthTransport.GRPC, tokenRefresher.lastRefreshTransport)
         assertEquals(1, tokenStore.saveTokensCallCount)
         assertEquals("new", tokenStore.token)
         assertEquals("new-refresh", tokenStore.storedRefreshToken)
@@ -221,24 +217,32 @@ class TokenRefreshCoordinatorTest {
         val dispatcher = executor.asCoroutineDispatcher()
         try {
             val bothStarted = CountDownLatch(2)
+            val totalRefreshCalls = AtomicInteger(0)
             val tokenStore = SynchronizedTokenStore(
                 initialAccessToken = "old",
                 initialRefreshToken = "old-refresh",
             )
-            val tokenRefresher = SynchronizedTokenRefresher(
-                refreshResult = Result.success(
-                    RefreshedTokens(accessToken = "new", refreshToken = "new-refresh"),
-                ),
+            val successResult = Result.success(
+                RefreshedTokens(accessToken = "new", refreshToken = "new-refresh"),
+            )
+            val restRefresher = SynchronizedTokenRefresher(
+                refreshResult = successResult,
+                totalCalls = totalRefreshCalls,
                 onRefreshStarted = { Thread.sleep(50) },
             )
-            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, dispatcher)
+            val grpcRefresher = SynchronizedTokenRefresher(
+                refreshResult = successResult,
+                totalCalls = totalRefreshCalls,
+                onRefreshStarted = { Thread.sleep(50) },
+            )
+            val coordinator = TokenRefreshCoordinator(tokenStore, dispatcher)
 
             val blockingFuture = executor.submit<String?> {
                 bothStarted.countDown()
                 bothStarted.await(5, TimeUnit.SECONDS)
                 coordinator.refreshTokenBlocking(
                     failedAccessToken = "old",
-                    transport = AuthTransport.REST,
+                    refresher = restRefresher,
                 )
             }
             val suspendingDeferred = async(dispatcher) {
@@ -246,7 +250,7 @@ class TokenRefreshCoordinatorTest {
                 bothStarted.await(5, TimeUnit.SECONDS)
                 coordinator.refreshToken(
                     failedAccessToken = "old",
-                    transport = AuthTransport.GRPC,
+                    refresher = grpcRefresher,
                 )
             }
 
@@ -255,7 +259,7 @@ class TokenRefreshCoordinatorTest {
 
             assertEquals("new", blockingResult)
             assertEquals("new", suspendingResult)
-            assertEquals(1, tokenRefresher.refreshCallCount)
+            assertEquals(1, totalRefreshCalls.get())
             assertEquals(1, tokenStore.saveTokensCallCount)
             assertEquals(0, tokenStore.clearCallCount)
         } finally {
@@ -311,18 +315,11 @@ class TokenRefreshCoordinatorTest {
 
     private class SynchronizedTokenRefresher(
         private val refreshResult: Result<RefreshedTokens>,
+        private val totalCalls: AtomicInteger,
         private val onRefreshStarted: () -> Unit,
     ) : TokenRefresher {
-        private val refreshCalls = AtomicInteger(0)
-
-        val refreshCallCount: Int
-            get() = refreshCalls.get()
-
-        override suspend fun refresh(
-            refreshToken: String,
-            transport: AuthTransport,
-        ): Result<RefreshedTokens> {
-            refreshCalls.incrementAndGet()
+        override suspend fun refresh(refreshToken: String): Result<RefreshedTokens> {
+            totalCalls.incrementAndGet()
             onRefreshStarted()
             return refreshResult
         }

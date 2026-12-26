@@ -1,7 +1,6 @@
 package com.example.upk.core.data.remote.grpc
 
 import com.example.upk.core.common.network.ApiException
-import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.FakeTokenRefresher
 import com.example.upk.core.data.remote.FakeTokenStore
 import com.example.upk.core.data.remote.RefreshedTokens
@@ -33,11 +32,12 @@ class GrpcServiceClientTest {
                     RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
                 ),
             )
-            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
+            val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
             val factory = GrpcServiceClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
                 authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
+                tokenRefresher = tokenRefresher,
             )
             val seenAuthHeaders = mutableListOf<String?>()
 
@@ -59,7 +59,6 @@ class GrpcServiceClientTest {
                 assertEquals("ok", result.getOrThrow())
                 assertEquals(listOf("Bearer old", "Bearer fresh"), seenAuthHeaders)
                 assertEquals(1, tokenRefresher.refreshCallCount)
-                assertEquals(AuthTransport.GRPC, tokenRefresher.lastRefreshTransport)
                 assertNull(echo.callEchoOn(rawStub.channel).get(GrpcAuthInterceptor.AUTHORIZATION_KEY))
             }
         }
@@ -73,11 +72,12 @@ class GrpcServiceClientTest {
                     RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
                 ),
             )
-            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
+            val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
             val factory = GrpcServiceClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
                 authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
+                tokenRefresher = tokenRefresher,
             )
 
             GrpcTestSupport.startEchoServer().use { echo ->
@@ -108,11 +108,12 @@ class GrpcServiceClientTest {
                     RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
                 ),
             )
-            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
+            val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
             val factory = GrpcServiceClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
                 authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
+                tokenRefresher = tokenRefresher,
             )
             val seenAuthHeaders = mutableListOf<String?>()
 
@@ -136,7 +137,6 @@ class GrpcServiceClientTest {
                 assertEquals(listOf("item"), items)
                 assertEquals(listOf("Bearer old", "Bearer fresh"), seenAuthHeaders)
                 assertEquals(1, tokenRefresher.refreshCallCount)
-                assertEquals(AuthTransport.GRPC, tokenRefresher.lastRefreshTransport)
             }
         }
 
@@ -149,11 +149,12 @@ class GrpcServiceClientTest {
                     RefreshedTokens(accessToken = "fresh", refreshToken = "fresh-refresh"),
                 ),
             )
-            val coordinator = TokenRefreshCoordinator(tokenStore, tokenRefresher, ImmediateDispatcher())
+            val coordinator = TokenRefreshCoordinator(tokenStore, ImmediateDispatcher())
             val factory = GrpcServiceClientFactory(
                 ioDispatcher = ImmediateDispatcher(),
                 authInterceptor = GrpcAuthInterceptor(tokenStore),
                 tokenRefreshCoordinator = coordinator,
+                tokenRefresher = tokenRefresher,
             )
 
             GrpcTestSupport.startEchoServer().use { echo ->

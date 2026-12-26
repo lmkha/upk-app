@@ -12,13 +12,11 @@ import kotlin.concurrent.withLock
 /**
  * Coordinates access-token refresh across network transports (REST and gRPC) under a single
  * mutual-exclusion lock so concurrent 401 / UNAUTHENTICATED failures trigger at most one
- * [TokenRefresher.refresh] call while persisting tokens via [TokenStore] and routing the refresh
- * to the triggering transport.
+ * [TokenRefresher.refresh] call while persisting tokens via [TokenStore].
  */
 @Singleton
 class TokenRefreshCoordinator @Inject constructor(
     private val tokenStore: TokenStore,
-    private val tokenRefresher: TokenRefresher,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
     private val lock = ReentrantLock()
@@ -33,12 +31,12 @@ class TokenRefreshCoordinator @Inject constructor(
      * Synchronous entry point for blocking callers such as OkHttp's `TokenAuthenticator`.
      *
      * Returns an access token to retry with (either refreshed by an earlier caller or newly
-     * refreshed via [transport]), or `null` after clearing stored tokens when the refresh token
+     * refreshed via [refresher]), or `null` after clearing stored tokens when the refresh token
      * is missing or refresh fails.
      */
     fun refreshTokenBlocking(
         failedAccessToken: String?,
-        transport: AuthTransport,
+        refresher: TokenRefresher,
     ): String? {
         return lock.withLock {
             val currentToken = tokenStore.getAccessToken()
@@ -53,10 +51,7 @@ class TokenRefreshCoordinator @Inject constructor(
             }
 
             val refreshedTokens = runBlocking {
-                tokenRefresher.refresh(
-                    refreshToken = currentRefreshToken,
-                    transport = transport,
-                )
+                refresher.refresh(currentRefreshToken)
             }.getOrNull()
 
             if (refreshedTokens == null) {
@@ -73,15 +68,15 @@ class TokenRefreshCoordinator @Inject constructor(
     }
 
     /**
-     * Suspending entry point for coroutine callers such as gRPC data sources.
+     * Suspending entry point for coroutine callers such as gRPC clients.
      * Executes the blocking refresh lock on [ioDispatcher] to avoid blocking caller threads.
      */
     suspend fun refreshToken(
         failedAccessToken: String?,
-        transport: AuthTransport,
+        refresher: TokenRefresher,
     ): String? {
         return withContext(ioDispatcher) {
-            refreshTokenBlocking(failedAccessToken, transport)
+            refreshTokenBlocking(failedAccessToken, refresher)
         }
     }
 }

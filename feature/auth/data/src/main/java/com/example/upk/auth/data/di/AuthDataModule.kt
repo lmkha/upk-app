@@ -7,14 +7,13 @@ import com.example.upk.auth.data.AuthPreferences
 import com.example.upk.auth.data.local.datasource.AuthLocalDataSource
 import com.example.upk.auth.data.local.datasource.AuthLocalDataSourceImpl
 import com.example.upk.auth.data.local.datastore.AuthPreferencesSerializer
-import com.example.upk.auth.data.remote.AuthRemoteDataSource
-import com.example.upk.auth.data.remote.GrpcAuthRemote
-import com.example.upk.auth.data.remote.RestAuthRemote
 import com.example.upk.auth.data.remote.grpc.GrpcAuthRemoteDataSourceImpl
 import com.example.upk.auth.data.remote.rest.AuthApi
 import com.example.upk.auth.data.remote.rest.RestAuthRemoteDataSourceImpl
 import com.example.upk.auth.data.token.TokenRefresherImpl
 import com.example.upk.auth.data.token.TokenStoreImpl
+import com.example.upk.core.data.remote.GrpcTokenRefresher
+import com.example.upk.core.data.remote.RestTokenRefresher
 import com.example.upk.core.data.remote.TokenRefresher
 import com.example.upk.core.data.remote.TokenStore
 import com.example.upk.core.data.remote.grpc.UnauthenticatedGrpcClient
@@ -49,31 +48,29 @@ abstract class AuthModule {
     ): TokenStore
 
     @Binds
-    @Singleton
-    abstract fun bindTokenRefresher(
-        impl: TokenRefresherImpl,
-    ): TokenRefresher
-
-    @Binds
-    @Singleton
-    @RestAuthRemote
-    abstract fun bindRestAuthRemoteDataSource(
-        impl: RestAuthRemoteDataSourceImpl,
-    ): AuthRemoteDataSource
-
-    @Binds
-    @Singleton
-    @GrpcAuthRemote
-    abstract fun bindGrpcAuthRemoteDataSource(
-        impl: GrpcAuthRemoteDataSourceImpl,
-    ): AuthRemoteDataSource
-
-    @Binds
     abstract fun bindAuthLocalDataSource(
         impl: AuthLocalDataSourceImpl,
     ): AuthLocalDataSource
 
     companion object {
+        @Provides
+        @Singleton
+        @RestTokenRefresher
+        fun provideRestTokenRefresher(
+            restAuthRemoteDataSource: RestAuthRemoteDataSourceImpl,
+        ): TokenRefresher {
+            return TokenRefresherImpl(restAuthRemoteDataSource)
+        }
+
+        @Provides
+        @Singleton
+        @GrpcTokenRefresher
+        fun provideGrpcTokenRefresher(
+            grpcAuthRemoteDataSource: GrpcAuthRemoteDataSourceImpl,
+        ): TokenRefresher {
+            return TokenRefresherImpl(grpcAuthRemoteDataSource)
+        }
+
         @Provides
         @Singleton
         fun provideAuthRestClient(

@@ -1,7 +1,9 @@
 package com.example.upk.core.data.remote.grpc
 
 import com.example.upk.core.common.IoDispatcher
+import com.example.upk.core.data.remote.GrpcTokenRefresher
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
+import com.example.upk.core.data.remote.TokenRefresher
 import com.example.upk.core.data.remote.grpc.interceptor.GrpcAuthInterceptor
 import io.grpc.ClientInterceptor
 import io.grpc.stub.AbstractStub
@@ -71,14 +73,17 @@ class GrpcServiceClientFactory @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     private val authInterceptor: GrpcAuthInterceptor,
     private val tokenRefreshCoordinator: TokenRefreshCoordinator,
+    @GrpcTokenRefresher private val tokenRefresher: TokenRefresher,
 ) {
     private val authenticatedRunner = GrpcCallRunner(
         ioDispatcher = ioDispatcher,
         tokenRefreshCoordinator = tokenRefreshCoordinator,
+        tokenRefresher = tokenRefresher,
     )
     private val unauthenticatedRunner = GrpcCallRunner(
         ioDispatcher = ioDispatcher,
         tokenRefreshCoordinator = null,
+        tokenRefresher = null,
     )
 
     fun <S : AbstractStub<S>> create(stub: S): GrpcServiceClient<S> =

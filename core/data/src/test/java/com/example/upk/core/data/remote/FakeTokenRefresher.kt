@@ -12,16 +12,10 @@ class FakeTokenRefresher(
         private set
     var lastRefreshToken: String? = null
         private set
-    var lastRefreshTransport: AuthTransport? = null
-        private set
 
-    override suspend fun refresh(
-        refreshToken: String,
-        transport: AuthTransport,
-    ): Result<RefreshedTokens> {
+    override suspend fun refresh(refreshToken: String): Result<RefreshedTokens> {
         refreshCallCount++
         lastRefreshToken = refreshToken
-        lastRefreshTransport = transport
         onRefresh?.invoke()
         return refreshResult
     }

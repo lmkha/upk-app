@@ -1,7 +1,7 @@
 package com.example.upk.core.data.remote.grpc
 
-import com.example.upk.core.data.remote.AuthTransport
 import com.example.upk.core.data.remote.TokenRefreshCoordinator
+import com.example.upk.core.data.remote.TokenRefresher
 import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
@@ -18,13 +18,14 @@ import kotlinx.coroutines.withContext
  * Runs gRPC calls on [ioDispatcher] with standardized Rich Error Model mapping into
  * [com.example.upk.core.common.network.ApiException] and coroutine cancellation propagation.
  *
- * When [tokenRefreshCoordinator] is non-null, `UNAUTHENTICATED` failures trigger a coordinated
- * token refresh over [AuthTransport.GRPC] and retry the request at most once (for streaming, only
- * before the first emission).
+ * When both [tokenRefreshCoordinator] and [tokenRefresher] are non-null, `UNAUTHENTICATED`
+ * failures trigger a coordinated token refresh via [tokenRefresher] and retry the request at most
+ * once (for streaming, only before the first emission).
  */
 internal class GrpcCallRunner(
     private val ioDispatcher: CoroutineDispatcher,
     private val tokenRefreshCoordinator: TokenRefreshCoordinator? = null,
+    private val tokenRefresher: TokenRefresher? = null,
     private val errorMapper: GrpcErrorMapper = GrpcErrorMapper,
 ) {
 
@@ -38,10 +39,10 @@ internal class GrpcCallRunner(
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
 
-            if (tokenRefreshCoordinator != null && isUnauthenticated(e)) {
+            if (tokenRefreshCoordinator != null && tokenRefresher != null && isUnauthenticated(e)) {
                 val newToken = tokenRefreshCoordinator.refreshToken(
                     failedAccessToken = failedAccessToken,
-                    transport = AuthTransport.GRPC,
+                    refresher = tokenRefresher,
                 )
                 if (newToken != null) {
                     return@withContext executeWithoutRetry(request)
@@ -69,11 +70,12 @@ internal class GrpcCallRunner(
             if (
                 !emittedAny &&
                 tokenRefreshCoordinator != null &&
+                tokenRefresher != null &&
                 isUnauthenticated(e)
             ) {
                 val newToken = tokenRefreshCoordinator.refreshToken(
                     failedAccessToken = failedAccessToken,
-                    transport = AuthTransport.GRPC,
+                    refresher = tokenRefresher,
                 )
                 if (newToken != null) {
                     try {
