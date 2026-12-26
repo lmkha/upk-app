@@ -7,7 +7,7 @@ import javax.inject.Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class RestTokenRefresher
 
-/** Qualifier for the gRPC-backed [TokenRefresher] used by `GrpcServiceClientFactory`. */
+/** Qualifier for the gRPC-backed [TokenRefresher] used by `AuthenticatedGrpcClientFactory`. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class GrpcTokenRefresher
